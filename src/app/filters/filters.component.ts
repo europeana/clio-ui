@@ -316,29 +316,7 @@ export class FiltersComponent implements OnInit {
     if (this.form.value.datasetId) {
       filters['datasetId'] = fromCSL(this.form.value.datasetId);
     }
-    /*
-    const explicitKeys = new Set([
-      'offset',
-      'limit',
-      'percentLinksInOperationFrom',
-      'datasetId',
-      'datasetName',
-      'dateFrom',
-      'dateTo'
-    ]);
 
-    // Read all remaining dynamic checkbox parameters straight from the Signal state
-    Object.keys(currentParams).forEach((key) => {
-      if (explicitKeys.has(key)) {
-        return;
-      }
-
-      const rawValues = currentParams[key];
-      const valueArray = Array.isArray(rawValues) ? rawValues : [rawValues];
-
-      filters[key] = valueArray.map((val) => fromInputSafeName(String(val)));
-    });
-    */
     CHECKBOX_FILTER_KEYS.forEach((key) => {
       const rawValues = currentParams[key];
       if (rawValues) {
