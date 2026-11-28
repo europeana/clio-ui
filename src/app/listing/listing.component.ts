@@ -5,7 +5,14 @@ import {
   NgStyle,
   NgTemplateOutlet
 } from '@angular/common';
-import { Component, effect, inject, input, output } from '@angular/core';
+import {
+  Component,
+  effect,
+  inject,
+  input,
+  output,
+  signal
+} from '@angular/core';
 
 import {
   DATE_CONCISE_FMT,
@@ -35,41 +42,40 @@ export class ListingComponent {
   public readonly DATE_DEFAULT_FMT = DATE_DEFAULT_FMT;
   private readonly apiService = inject(APIService);
 
-  graphMode = false;
-  fetchedDatasetIds = new Set<string>();
+  graphMode = signal(false);
+
+  //fetchedDatasetIds = new Set<string>();
 
   requestDownloadAll = output<void>();
   requestDownloadDataset = output<string>();
 
   readonly isDownloading = this.apiService.isDownloading;
-
   readonly titleMarkup = input<Array<{ label: string; fn?: () => void }>>([]);
-
   readonly clioInfo = input.required<ClioInfo>();
+
+  openedGroupIds = signal<Set<string>>(new Set());
+  fetchedRunsByDatasetId = signal<Record<string, Array<ClioCheck>>>({});
 
   constructor() {
     effect(() => {
       this.clioInfo();
-      this.fetchedDatasetIds.clear();
+      this.openedGroupIds.set(new Set());
+      this.fetchedRunsByDatasetId.set({});
     });
   }
 
   clickOutside(): void {
-    const datasetChecks = this.clioInfo().datasetChecks;
-    if (!datasetChecks) {
-      return;
+    if (this.openedGroupIds().size > 0) {
+      this.openedGroupIds.set(new Set());
     }
-    Object.values(datasetChecks).forEach((group) => {
-      group.opened = false;
-    });
   }
 
   cancelGraphMode(): void {
-    this.graphMode = false;
+    this.graphMode.set(false);
   }
 
   toggleGraphMode(): void {
-    this.graphMode = !this.graphMode;
+    this.graphMode.update((v) => !v);
   }
 
   getClioClass(score: number): string {
@@ -78,15 +84,25 @@ export class ListingComponent {
   }
 
   toggleGroupOpenStatus(groupKey: string, groupValue: CheckGroup): void {
-    if (groupValue.opened) {
-      groupValue.opened = false;
+    const currentlyOpen = this.openedGroupIds().has(groupKey);
+
+    if (currentlyOpen) {
+      this.openedGroupIds.update((prev) => {
+        const next = new Set(prev);
+        next.delete(groupKey);
+        return next;
+      });
       return;
     }
 
-    groupValue.opened = true;
+    this.openedGroupIds.update((prev) => new Set(prev).add(groupKey));
+
     const parentRow = groupValue.list[0];
+    const alreadyFetched = groupKey in this.fetchedRunsByDatasetId();
     const needsFetch =
-      groupValue.list.length === 1 && String(parentRow.id) === String(groupKey);
+      !alreadyFetched &&
+      groupValue.list.length === 1 &&
+      String(parentRow.id) === String(groupKey);
 
     if (!needsFetch) {
       return;
@@ -101,14 +117,19 @@ export class ListingComponent {
       )
       .subscribe({
         next: (realRuns: Array<ClioCheck>) => {
-          this.fetchedDatasetIds.add(groupKey);
-          if (realRuns?.length) {
-            realRuns.forEach((run) => {
-              run.datasetSize ??= parentRow.datasetSize;
-              run.datasetLastIndex ??= parentRow.datasetLastIndex;
-            });
-            groupValue.list = realRuns;
-          }
+          const resolvedRuns = realRuns?.length
+            ? realRuns.map((run) => ({
+                ...run,
+                datasetSize: run.datasetSize ?? parentRow.datasetSize,
+                datasetLastIndex:
+                  run.datasetLastIndex ?? parentRow.datasetLastIndex
+              }))
+            : groupValue.list;
+
+          this.fetchedRunsByDatasetId.update((prev) => ({
+            ...prev,
+            [groupKey]: resolvedRuns
+          }));
         },
         error: (err: unknown) => {
           console.error(

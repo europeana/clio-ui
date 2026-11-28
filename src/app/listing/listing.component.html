@@ -8,7 +8,7 @@
   <span class="last-cell" [ngClass]="{ 'top-time': isTopTime }">
     <span class="time">
       <span>{{
-        time | date: (graphMode ? DATE_CONCISE_FMT : DATE_DEFAULT_FMT)
+        time | date: (graphMode() ? DATE_CONCISE_FMT : DATE_DEFAULT_FMT)
       }}</span>
     </span>
 
@@ -66,7 +66,7 @@
 <ul
   class="align-right listing"
   [ngClass]="{
-    'extra-col': graphMode,
+    'extra-col': graphMode(),
     wait: isDownloading()
   }"
   libClickAware
@@ -79,8 +79,8 @@
       <span class="summary-bar">
         <a
           tabindex="0"
-          (click)="graphMode = !graphMode"
-          (keyUp.enter)="graphMode = !graphMode"
+          (click)="toggleGraphMode()"
+          (keyUp.enter)="toggleGraphMode()"
           title="average: {{ clioInfoValue.listAverageScore }}"
           class="clio-state clio-state-{{ clioInfoValue.listAverageScore }}"
         ></a>
@@ -107,13 +107,15 @@
           [ngClass]="{ disabled: isDownloading() }"
           title="download all"
           (click)="requestDownloadAll.emit()"
-        ></button>
+        >
+          Export
+        </button>
       </span>
 
       @if (clioInfoValue.listLength) {
         <span class="list-header align-left">Id</span>
         <span class="list-header align-left">
-          @if (!graphMode) {
+          @if (!graphMode()) {
             Dataset
           }
           Name</span
@@ -122,7 +124,7 @@
         <span class="list-header">Provider</span>
 
         <span class="list-header align-left last-cell">
-          @if (!graphMode) {
+          @if (!graphMode()) {
             Check
           }
           Date</span
@@ -136,11 +138,13 @@
   @for (dsRun of clioInfo().datasetChecks | keyvalue; track dsRun.key) {
     @let group = dsRun.value;
     @let dsId = dsRun.key;
+    @let isOpened = openedGroupIds().has(dsId);
+    @let runs = fetchedRunsByDatasetId()[dsId] ?? group.list;
 
-    <li class="group-header" [ngClass]="{ 'header-section': group.opened }">
+    <li class="group-header" [ngClass]="{ 'header-section': isOpened }">
       <ul class="sublisting">
         <li>
-          @if (graphMode) {
+          @if (graphMode()) {
             <ng-container
               [ngTemplateOutlet]="bar"
               [ngTemplateOutletContext]="{
@@ -165,29 +169,27 @@
             [attr.title]="
               'Dataset ' +
               dsId +
-              (group.list[0]?.datasetSize
+              (runs[0]?.datasetSize
                 ? '\n  ' +
-                  group.list[0]?.datasetSize +
-                  (group.list[0]?.datasetSize === 1 ? ' record' : ' records')
+                  runs[0]?.datasetSize +
+                  (runs[0]?.datasetSize === 1 ? ' record' : ' records')
                 : '') +
-              (fetchedDatasetIds.has(dsId)
-                ? '\n  ' +
-                  group.list.length +
-                  (group.list.length === 1 ? ' run' : ' runs')
+              (fetchedRunsByDatasetId()[dsId]
+                ? '\n  ' + runs.length + (runs.length === 1 ? ' run' : ' runs')
                 : '')
             "
             class="opener"
-            [ngClass]="{ opened: group.opened }"
+            [ngClass]="{ opened: isOpened }"
             (click)="toggleGroupOpenStatus(dsId, group)"
           >
             <span class="opener-content">
               {{ dsId }}
-              @if (group.list[0]?.datasetSize) {
+              @if (runs[0]?.datasetSize) {
                 <span class="opener-content-detail">
-                  ({{ group.list[0].datasetSize
+                  ({{ runs[0].datasetSize
                   }}{{
-                    group.opened
-                      ? group.list[0].datasetSize === 1
+                    isOpened
+                      ? runs[0].datasetSize === 1
                         ? ' record'
                         : ' records'
                       : ''
@@ -212,19 +214,19 @@
           <ng-container
             [ngTemplateOutlet]="dateCheckbox"
             [ngTemplateOutletContext]="{
-              time: group.list[0]?.datasetLastIndex || group.list[0]?.date,
-              id: group.list[0]?.id + '',
+              time: runs[0]?.datasetLastIndex || runs[0]?.date,
+              id: runs[0]?.id + '',
               isTopTime: true,
-              datasetCount: group.list.length
+              datasetCount: runs.length
             }"
           >
           </ng-container>
         </li>
 
-        @if (group.opened) {
+        @if (isOpened) {
           <li>
             <ul class="sublisting run-list">
-              @for (entry of group.list; track entry) {
+              @for (entry of runs; track entry) {
                 <li>
                   <span>
                     <ng-container

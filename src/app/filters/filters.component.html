@@ -1,9 +1,9 @@
 <div class="filters" [formGroup]="form">
   @let filter = modelClioInfo().filterOps;
 
-  @if (error) {
+  @if (error()) {
     <span style="color: red; display: block; margin-bottom: 10px">
-      {{ error | json }}
+      {{ error() | json }}
     </span>
   }
 

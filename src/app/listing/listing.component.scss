@@ -24,18 +24,11 @@ $cell-height: 2.25em;
 .score-display {
   align-items: center;
   display: flex;
-  justify-content: space-between;
-
-  .bar-inner,
-  .bar-outer {
-    align-self: center;
-    display: flex;
-    margin-right: auto;
-    height: 1em;
-  }
+  justify-content: flex-start;
 
   .bar-label {
     min-width: 3em;
+    text-align: right;
     &[disabled],
     &:not(:hover) {
       font-weight: normal;
@@ -43,15 +36,19 @@ $cell-height: 2.25em;
   }
 
   .bar-outer {
-    border: 1px solid colours.$offwhite;
-    box-sizing: content-box;
+    align-self: center;
+    border: 1px solid colours.$mid-grey;
+    box-sizing: border-box;
+    display: flex;
+    height: 1em;
     margin: 0 0.5em;
-    min-width: 5em;
+    width: 5em;
   }
 
   .bar-inner {
     background: variables.$clio-highlight-colour;
-    width: 60%;
+    display: block;
+    height: 100%;
   }
 }
 
@@ -190,7 +187,7 @@ $cell-height: 2.25em;
   }
 
   &.extra-col {
-    grid-template-columns: 1.5fr 2rem 3rem repeat(3, 1fr) 3rem 8rem;
+    grid-template-columns: max-content 2rem auto repeat(3, 1fr) 3rem 8rem;
 
     .summary-bar + .list-header {
       grid-column: 1 / 4;

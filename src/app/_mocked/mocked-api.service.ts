@@ -33,8 +33,8 @@ export class MockAPIService {
     }
     return of({
       filterOptions: {
-        datasetId: [''],
-        datasetName: ['']
+        provider: [],
+        dataProvider: []
       },
       results: [],
       pagination: {

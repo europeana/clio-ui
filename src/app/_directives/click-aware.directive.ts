@@ -33,11 +33,7 @@ export class ClickAwareDirective {
       return;
     }
 
-    const ignored = this.ignoreClasses();
-    if (
-      ignored.length > 0 &&
-      ignored.some((cls) => clickTarget?.closest?.(`.${cls}`))
-    ) {
+    if (this.ignoreClasses().some((cls) => clickTarget?.closest?.(`.${cls}`))) {
       return;
     }
 

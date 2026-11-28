@@ -1,16 +1,15 @@
-import { Component, OnDestroy, OnInit, output, signal } from '@angular/core';
+import { Component, output, signal } from '@angular/core';
 import { NgClass } from '@angular/common';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
   ControlValueAccessor,
   FormControl,
   NG_VALUE_ACCESSOR,
   ReactiveFormsModule
 } from '@angular/forms';
-import { Subject, takeUntil } from 'rxjs';
 
 @Component({
   selector: 'app-slider',
-  standalone: true,
   templateUrl: './slider.component.html',
   providers: [
     {
@@ -21,14 +20,9 @@ import { Subject, takeUntil } from 'rxjs';
   ],
   imports: [NgClass, ReactiveFormsModule]
 })
-export class SliderComponent
-  implements ControlValueAccessor, OnInit, OnDestroy
-{
+export class SliderComponent implements ControlValueAccessor {
   public valueChange = output<number | null>();
-
   public internalControl = new FormControl<number | null>(null);
-  private readonly destroy$ = new Subject<void>();
-
   public sliderValue = signal<number | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-empty-function
@@ -37,9 +31,9 @@ export class SliderComponent
   // eslint-disable-next-line @typescript-eslint/no-empty-function
   public onTouchedCallback: () => void = () => {};
 
-  public ngOnInit(): void {
+  constructor() {
     this.internalControl.valueChanges
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntilDestroyed())
       .subscribe((val) => {
         const numValue = val !== null && val !== undefined ? Number(val) : null;
 
@@ -65,10 +59,5 @@ export class SliderComponent
 
   public registerOnTouched(fn: () => void): void {
     this.onTouchedCallback = fn;
-  }
-
-  public ngOnDestroy(): void {
-    this.destroy$.next();
-    this.destroy$.complete();
   }
 }

@@ -4,7 +4,7 @@ import { of } from 'rxjs';
 
 import { ListingComponent } from '.';
 import { MockAPIService, MockAPIServiceErrors } from '../_mocked';
-import { CheckGroup, ClioCheck, ClioInfo } from '../_models';
+import { ClioCheck, ClioInfo } from '../_models';
 import { APIService } from '../_services';
 
 describe('ListingComponent', () => {
@@ -106,115 +106,58 @@ describe('ListingComponent', () => {
     });
 
     it('should handle clicks outside', () => {
-      fixture.componentRef.setInput('clioInfo', {
-        ...structuredClone(clioInfo),
-        datasetChecks: {
-          '1': {
-            list: [
-              {
-                id: 101,
-                date: '',
-                datasetId: '1',
-                datasetName: '1',
-                dataProvider: '',
-                provider: '',
-                percentLinksInOperation: 0
-              },
-              {
-                id: 102,
-                date: '',
-                datasetId: '1',
-                datasetName: '1',
-                dataProvider: '',
-                provider: '',
-                percentLinksInOperation: 0
-              }
-            ],
-            opened: true,
-            percentLinksInOperation: 0
-          }
-        }
-      });
+      component.openedGroupIds.set(new Set(['1', '2']));
       component.clickOutside();
-      expect(component.clioInfo().datasetChecks['1']?.opened).toBeFalsy();
+      expect(component.openedGroupIds().size).toBe(0);
     });
 
     it('should cancel the graph mode', () => {
-      component.graphMode = true;
+      component.graphMode.set(true);
       component.cancelGraphMode();
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
     });
 
     it('should toggle the graph mode', () => {
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
       component.toggleGraphMode();
-      expect(component.graphMode).toBeTruthy();
+      expect(component.graphMode()).toBeTruthy();
       component.toggleGraphMode();
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
     });
 
-    it('should toggle group', () => {
-      const mockApiRuns: ClioCheck[] = [
-        {
-          id: 1001,
-          date: '2026-10-08',
-          datasetId: '1',
-          datasetName: 'Run 1',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 0
-        },
-        {
-          id: 1002,
-          date: '2026-10-07',
-          datasetId: '1',
-          datasetName: 'Run 2',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 0
-        },
-        {
-          id: 1003,
-          date: '2026-10-06',
-          datasetId: '1',
-          datasetName: 'Run 3',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 100
-        }
-      ];
+    it('should toggle group open status and handle fetch, cache, and empty paths', () => {
+      const group1 = component.clioInfo().datasetChecks['1'];
+      const group2 = component.clioInfo().datasetChecks['2'];
+      group1.list[0].datasetSize = 3;
 
-      jest.spyOn(api, 'getDatasetRuns').mockReturnValue(of(mockApiRuns));
+      const getSpy = jest
+        .spyOn(api, 'getDatasetRuns')
+        .mockReturnValueOnce(
+          of([
+            { ...group1.list[0], id: 1001, datasetSize: undefined },
+            { ...group1.list[0], id: 1002, datasetSize: 5 }
+          ])
+        )
+        .mockReturnValueOnce(of([]));
 
-      const mockGroup: CheckGroup = {
-        list: [
-          {
-            id: 1,
-            date: '2026-10-08',
-            datasetId: '1',
-            datasetName: 'Dataset One',
-            datasetSize: 3,
-            provider: 'N/A',
-            dataProvider: 'N/A',
-            percentLinksInOperation: 80
-          }
-        ],
-        opened: false,
-        percentLinksInOperation: 80
-      };
+      // 1. Open & fetch sub-runs (inherits missing datasetSize, keeps explicit ones)
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(true);
+      const fetched1 = component.fetchedRunsByDatasetId()['1'];
+      expect(fetched1).toHaveLength(2);
+      expect(fetched1[0].datasetSize).toBe(3);
+      expect(fetched1[1].datasetSize).toBe(5);
 
-      component.toggleGroupOpenStatus('1', mockGroup);
+      // 2. Close & reopen already-loaded group (skips API call)
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(false);
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(true);
+      expect(getSpy).toHaveBeenCalledTimes(1);
 
-      expect(mockGroup.opened).toBe(true);
-      expect(api.getDatasetRuns).toHaveBeenCalledTimes(1);
-      expect(api.getDatasetRuns).toHaveBeenCalledWith(
-        '1',
-        'Dataset One',
-        'N/A',
-        'N/A'
-      );
-      expect(mockGroup.list).toHaveLength(3);
-      expect(mockGroup.list[0].datasetSize).toBe(3);
+      // 3. Empty API result keeps original 1-item list
+      component.toggleGroupOpenStatus('2', group2);
+      expect(component.fetchedRunsByDatasetId()['2']).toHaveLength(1);
     });
   });
 
@@ -227,27 +170,9 @@ describe('ListingComponent', () => {
       const consoleSpy = jest
         .spyOn(console, 'error')
         .mockImplementation(() => undefined);
-
-      const mockGroup: CheckGroup = {
-        list: [
-          {
-            id: 1,
-            date: '2026-10-08',
-            datasetId: '1',
-            datasetName: 'Dataset One',
-            provider: 'N/A',
-            dataProvider: 'N/A',
-            percentLinksInOperation: 80
-          }
-        ],
-        opened: false,
-        percentLinksInOperation: 80
-      };
-
-      component.toggleGroupOpenStatus('1', mockGroup);
-
+      const group1 = component.clioInfo().datasetChecks['1'];
+      component.toggleGroupOpenStatus('1', group1);
       await new Promise((resolve) => setTimeout(resolve, 10));
-
       expect(consoleSpy).toHaveBeenCalledWith(
         'Failed to resolve sub-runs for dataset: 1',
         expect.any(Error)

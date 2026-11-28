@@ -34,6 +34,8 @@ import { CheckDataRequest, CheckDataResults, ClioInfo } from '../_models';
 import { CheckboxComponent } from '../checkbox';
 import { SliderComponent } from '../slider';
 
+const CHECKBOX_FILTER_KEYS = ['provider', 'dataProvider'] as const;
+
 interface FilterForm {
   dateFrom: FormControl<string | null>;
   dateTo: FormControl<string | null>;
@@ -165,7 +167,7 @@ export class FiltersComponent implements OnInit {
       }
 
       const values = Array.isArray(paramValue) ? paramValue : [paramValue];
-      result[fieldKey] = new Set(values.map((v) => String(v)));
+      result[fieldKey] = new Set(values.map(String));
     });
 
     return result;
@@ -214,7 +216,7 @@ export class FiltersComponent implements OnInit {
     datasetId: this.fb.control<string | null>('')
   });
 
-  error?: HttpErrorResponse;
+  error = signal<HttpErrorResponse | undefined>(undefined);
 
   ngOnInit(): void {
     this.route.queryParams
@@ -314,7 +316,7 @@ export class FiltersComponent implements OnInit {
     if (this.form.value.datasetId) {
       filters['datasetId'] = fromCSL(this.form.value.datasetId);
     }
-
+    /*
     const explicitKeys = new Set([
       'offset',
       'limit',
@@ -336,18 +338,26 @@ export class FiltersComponent implements OnInit {
 
       filters[key] = valueArray.map((val) => fromInputSafeName(String(val)));
     });
+    */
+    CHECKBOX_FILTER_KEYS.forEach((key) => {
+      const rawValues = currentParams[key];
+      if (rawValues) {
+        const valueArray = Array.isArray(rawValues) ? rawValues : [rawValues];
+        filters[key] = valueArray.map((val) => fromInputSafeName(String(val)));
+      }
+    });
 
     return { filters } as CheckDataRequest;
   }
 
   loadData(): void {
-    this.error = undefined;
+    this.error.set(undefined);
 
     this.api
       .getFilteredClioChecks(this.getDataServerDataRequest())
       .pipe(
         catchError((err: HttpErrorResponse) => {
-          this.error = err;
+          this.error.set(err);
           return of({
             results: [],
             filterOptions: {}
@@ -357,20 +367,7 @@ export class FiltersComponent implements OnInit {
       )
       .subscribe((checkDataResults: CheckDataResults) => {
         const list = checkDataResults.results || [];
-        const filterOps = checkDataResults.filterOptions || {};
         const pagination = checkDataResults.pagination || {};
-
-        const cleanOps = { ...filterOps };
-        delete cleanOps['datasetId'];
-        delete cleanOps['datasetName'];
-        delete cleanOps['dateFrom'];
-        delete cleanOps['dateTo'];
-        delete cleanOps['excludedCheckId'];
-        delete cleanOps['percentLinksInOperationTo'];
-        delete cleanOps['percentLinksInOperationFrom'];
-        delete cleanOps['hasMoreAvailable'];
-        delete cleanOps['excludedDatasetId'];
-
         const queryParamMap = this.route.snapshot.queryParamMap;
 
         this.hasMoreAvailable.set(!!pagination['hasMoreAvailable']);
@@ -394,7 +391,7 @@ export class FiltersComponent implements OnInit {
         const datasetChecks = this.api.groupChecksByDatasetId(list);
 
         this.modelClioInfo.set({
-          filterOps: cleanOps,
+          filterOps: checkDataResults.filterOptions || {},
           datasetChecks,
           list,
           listLength: list.length,
@@ -406,7 +403,7 @@ export class FiltersComponent implements OnInit {
   updatePageUrl(clearPagination = false): void {
     const currentParams = this.queryParamsSignal();
     const qp: Params = {
-      ...this.getFilterParams(currentParams),
+      ...this.getFilterParams(),
       ...this.getFormQueryParams(),
       limit: Number(currentParams['limit'] ?? 25),
       offset: clearPagination ? 0 : Number(currentParams['offset'] ?? 0)
@@ -415,22 +412,18 @@ export class FiltersComponent implements OnInit {
     this.navigateWithParams(qp);
   }
 
-  private getFilterParams(sourceParams?: Params): Params {
+  private getFilterParams(): Params {
     const qp: Params = {};
-    const currentClioInfo = this.modelClioInfo();
+    const activeParams = this.queryParamsSignal();
 
-    const activeParams = sourceParams || this.queryParamsSignal();
-
-    if (currentClioInfo?.filterOps) {
-      Object.keys(currentClioInfo.filterOps).forEach((filterName: string) => {
-        const existingValues = activeParams[filterName];
-        if (existingValues) {
-          qp[filterName] = Array.isArray(existingValues)
-            ? existingValues
-            : [existingValues];
-        }
-      });
-    }
+    CHECKBOX_FILTER_KEYS.forEach((filterName) => {
+      const existingValues = activeParams[filterName];
+      if (existingValues) {
+        qp[filterName] = Array.isArray(existingValues)
+          ? existingValues
+          : [existingValues];
+      }
+    });
     return qp;
   }
 

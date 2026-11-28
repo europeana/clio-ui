@@ -205,6 +205,35 @@ describe('FiltersComponent', () => {
       expect(component.loadData).toHaveBeenCalled();
     });
 
+    it('should preserve single and array filter query params when updating page URL', () => {
+      fixture.detectChanges();
+      const navigateSpy = jest.spyOn(router, 'navigate');
+
+      component.modelClioInfo.update((info) => ({
+        ...info,
+        filterOps: {
+          provider: ['AthenaPlus', 'CultureGrid'],
+          dataProvider: ['Europeana']
+        }
+      }));
+
+      // Single string value -> wrapped in array; array value -> preserved as-is
+      queryParams$.next({
+        provider: ['AthenaPlus', 'CultureGrid'],
+        dataProvider: 'Europeana'
+      });
+
+      component.updatePageUrl();
+
+      expect(navigateSpy).toHaveBeenCalledWith([], {
+        relativeTo: expect.anything(),
+        queryParams: expect.objectContaining({
+          provider: ['AthenaPlus', 'CultureGrid'],
+          dataProvider: ['Europeana']
+        })
+      });
+    });
+
     it('should determine if a checkbox is checked based on routing query parameters', () => {
       component.modelClioInfo.update((info) => ({
         ...info,
@@ -373,11 +402,11 @@ describe('FiltersComponent', () => {
 
     it('should handle load errors gracefully', async () => {
       fixture.detectChanges();
-      expect(component.error).toBeFalsy();
+      expect(component.error()).toBeFalsy();
       component.loadData();
       await new Promise((resolve) => setTimeout(resolve, 1));
       fixture.detectChanges();
-      expect(component.error).toBeTruthy();
+      expect(component.error()).toBeTruthy();
     });
   });
 });
