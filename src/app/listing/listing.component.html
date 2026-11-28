@@ -3,8 +3,6 @@
   let-time="time"
   let-id="id"
   let-isTopTime="isTopTime"
-  let-datasetId="datasetId"
-  let-datasetList="datasetList"
   let-datasetCount="datasetCount"
 >
   <span class="last-cell" [ngClass]="{ 'top-time': isTopTime }">
@@ -32,7 +30,7 @@
     [attr.disabled]="!!fnToggle ? null : 'disabled'"
     (click)="fnToggle ? fnToggle() : undefined"
     (keyUp.enter)="fnToggle ? fnToggle() : undefined"
-    tabindex="!!fnToggle ? 0 : -1"
+    [tabindex]="fnToggle ? 0 : -1"
     [ngClass]="getClioClass(score)"
     class="clio-state"
     title="links in operation: {{ score }}%"
@@ -86,10 +84,9 @@
           title="average: {{ clioInfoValue.listAverageScore }}"
           class="clio-state clio-state-{{ clioInfoValue.listAverageScore }}"
         ></a>
-        @if (clioInfo().titleMarkup) {
-          @let titleMarkup = clioInfo().titleMarkup;
+        @if (titleMarkup().length) {
           <span class="title">
-            @for (x of titleMarkup; track x) {
+            @for (x of titleMarkup(); track x) {
               @if (x.fn) {
                 <a
                   (click)="x.fn()"
@@ -102,21 +99,15 @@
                 <span>{{ x.label | renameFilter }}</span>
               }
             }
-            <ng-container *ngFor="let x of titleMarkup"> </ng-container>
           </span>
         }
 
-        @let count = listSelectionCount();
-        @let text = 'export ' + count + ' check' + (count !== 1 ? 's' : '');
         <button
           class="csv-download-block"
           [ngClass]="{ disabled: isDownloading() }"
-          [attr.title]="text"
-          tabindex="0"
+          title="download all"
           (click)="requestDownloadAll.emit()"
-        >
-          {{ text }}
-        </button>
+        ></button>
       </span>
 
       @if (clioInfoValue.listLength) {
@@ -170,7 +161,7 @@
             </ng-container>
           </span>
 
-          <a
+          <button
             [attr.title]="
               'Dataset ' +
               dsId +
@@ -185,11 +176,9 @@
                   (group.list.length === 1 ? ' run' : ' runs')
                 : '')
             "
-            tabindex="0"
             class="opener"
             [ngClass]="{ opened: group.opened }"
             (click)="toggleGroupOpenStatus(dsId, group)"
-            (keyUp.enter)="toggleGroupOpenStatus(dsId, group)"
           >
             <span class="opener-content">
               {{ dsId }}
@@ -206,7 +195,7 @@
                 </span>
               }
             </span>
-          </a>
+          </button>
 
           <span class="align-left">
             {{ group.list[0]?.datasetName }}
@@ -220,17 +209,13 @@
             {{ group.list[0]?.provider }}
           </span>
 
-          @let selectedRunCount = getSelectedRunCount(group.list);
-
           <ng-container
             [ngTemplateOutlet]="dateCheckbox"
             [ngTemplateOutletContext]="{
               time: group.list[0]?.datasetLastIndex || group.list[0]?.date,
               id: group.list[0]?.id + '',
               isTopTime: true,
-              datasetId: dsId,
-              datasetList: group.list,
-              datasetCount: selectedRunCount
+              datasetCount: group.list.length
             }"
           >
           </ng-container>

@@ -41,7 +41,7 @@
           @for (option of sortedFilterOptions()[field.key]; track option) {
             <li>
               <app-checkbox
-                [checked]="isCheckboxChecked(field.key, option)"
+                [checked]="checkedOptions()[field.key]?.has(option) ?? false"
                 [labelText]="option"
                 [group]="field.key"
                 (valueChanged)="onFilterCheckboxToggle(field.key, option)"

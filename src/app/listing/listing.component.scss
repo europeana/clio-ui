@@ -68,6 +68,7 @@ $cell-height: 2.25em;
   position: relative;
 
   a,
+  button.opener,
   .list-header {
     font-weight: bold;
   }
@@ -210,14 +211,30 @@ $cell-height: 2.25em;
 }
 
 .opener {
-  display: flex;
   align-items: center;
+  appearance: none;
+  -webkit-appearance: none;
+  background: none;
+  border: none;
+  cursor: pointer;
+  display: flex;
   flex-grow: 1;
+  font: inherit;
+  font-weight: bold;
   justify-content: space-between;
   margin-right: 1em;
   min-width: max-content;
+  padding-left: 0;
   padding-right: 1em;
   position: relative;
+  text-align: left;
+  width: auto;
+
+  &:focus-visible,
+  &:hover {
+    color: variables.$clio-highlight-colour;
+    outline: none;
+  }
 
   &::after {
     content: '\25b6';
@@ -226,15 +243,17 @@ $cell-height: 2.25em;
     height: 1em;
     line-height: 1em;
     position: absolute;
+    right: -0.4em;
     transform: translateX(-1em) rotate(0deg) scale(0.75);
     transform-origin: center;
     transition: transform 0.3s linear;
     width: 1em;
-    right: -0.4em;
   }
+
   &.opened::after {
     transform: translate(-0.875em, 0) rotate(90deg) scale(0.75);
   }
+
   &.opened .opener-content-detail {
     display: inline;
   }
@@ -244,8 +263,8 @@ $cell-height: 2.25em;
   }
 
   .opener-content {
-    margin-right: 1.5em;
     display: flex;
+    margin-right: 1.5em;
   }
 
   .opener-content-detail {
@@ -261,7 +280,7 @@ $cell-height: 2.25em;
   top: 4rem;
   z-index: 1;
 
-  a {
+  a.clio-state {
     line-height: 1.7em;
   }
 

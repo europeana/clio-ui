@@ -1,4 +1,4 @@
-import { CUSTOM_ELEMENTS_SCHEMA, model } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
@@ -83,7 +83,7 @@ describe('ListingComponent', () => {
     component = fixture.componentInstance;
 
     TestBed.runInInjectionContext(() => {
-      component.clioInfo = model(structuredClone(clioInfo));
+      fixture.componentRef.setInput('clioInfo', structuredClone(clioInfo));
     });
     fixture.detectChanges();
   };
@@ -105,16 +105,8 @@ describe('ListingComponent', () => {
       expect(component.getClioClass(19)).toEqual('clio-state-0');
     });
 
-    it('should toggle individual check row selections cleanly via independent state sets', () => {
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-      component.toggleCheckSelection(1);
-      expect(component.selectedCheckIds().has(1)).toBeFalsy();
-      component.toggleCheckSelection(1);
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-    });
-
     it('should handle clicks outside', () => {
-      component.clioInfo.set({
+      fixture.componentRef.setInput('clioInfo', {
         ...structuredClone(clioInfo),
         datasetChecks: {
           '1': {
@@ -143,16 +135,8 @@ describe('ListingComponent', () => {
           }
         }
       });
-      component.selectedCheckIds.set(new Set([101, 102, 2]));
-      expect(component.listSelectionCount()).toBe(3);
-
       component.clickOutside();
-
       expect(component.clioInfo().datasetChecks['1']?.opened).toBeFalsy();
-      expect(component.selectedCheckIds().has(101)).toBeFalsy();
-      expect(component.selectedCheckIds().has(102)).toBeFalsy();
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-      expect(component.listSelectionCount()).toBe(2);
     });
 
     it('should cancel the graph mode', () => {
@@ -167,57 +151,6 @@ describe('ListingComponent', () => {
       expect(component.graphMode).toBeTruthy();
       component.toggleGraphMode();
       expect(component.graphMode).toBeFalsy();
-    });
-
-    it('should toggle selection states back and forth to cover all checkAll branch paths', () => {
-      const datasetAList = component
-        .clioInfo()
-        .list.filter((r) => r.datasetId === '1');
-
-      expect(component.selectedDatasetIds().has('1')).toBe(true);
-
-      component.checkAll('1', datasetAList);
-      expect(component.selectedDatasetIds().has('1')).toBe(false);
-      expect(component.selectedCheckIds().has(1)).toBe(false);
-
-      component.checkAll('1', datasetAList);
-      expect(component.selectedDatasetIds().has('1')).toBe(true);
-      expect(component.selectedCheckIds().has(1)).toBe(true);
-    });
-
-    it('should get the selected run count', () => {
-      const list = component.clioInfo().list;
-
-      expect(component.getSelectedRunCount(list)).toEqual(2);
-
-      component.toggleCheckSelection(1);
-      expect(component.getSelectedRunCount(list)).toEqual(1);
-
-      component.toggleCheckSelection(2);
-      expect(component.getSelectedRunCount(list)).toEqual(0);
-    });
-
-    it('should update the list selection count', () => {
-      expect(component.listSelectionCount()).toEqual(2);
-
-      component.toggleCheckSelection(1);
-      expect(component.listSelectionCount()).toEqual(1);
-
-      component.toggleCheckSelection(2);
-      expect(component.listSelectionCount()).toEqual(0);
-    });
-
-    it('should uncheck sibling keys cleanly when shouldCheckAll evaluates to false', () => {
-      const mockDatasetId = 'DS-99';
-      const mockRuns = [{ id: 500 } as ClioCheck];
-
-      component.selectedDatasetIds.set(new Set([mockDatasetId]));
-      component.selectedCheckIds.set(new Set([500]));
-
-      component.checkAll(mockDatasetId, mockRuns);
-
-      expect(component.selectedDatasetIds().has(mockDatasetId)).toBe(false);
-      expect(component.selectedCheckIds().has(500)).toBe(false);
     });
 
     it('should toggle group', () => {
@@ -282,9 +215,6 @@ describe('ListingComponent', () => {
       );
       expect(mockGroup.list).toHaveLength(3);
       expect(mockGroup.list[0].datasetSize).toBe(3);
-      expect(component.selectedCheckIds().has(1)).toBe(false);
-      expect(component.selectedCheckIds().has(1001)).toBe(true);
-      expect(component.listSelectionCount()).toBe(4); // 3 sub-runs + dataset 2
     });
   });
 

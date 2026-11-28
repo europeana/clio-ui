@@ -78,5 +78,4 @@ export interface ClioInfo {
   datasetChecks: { [key: string]: CheckGroup };
   listLength: number;
   listAverageScore: number;
-  titleMarkup: Array<{ label: string; fn?: () => void }>;
 }

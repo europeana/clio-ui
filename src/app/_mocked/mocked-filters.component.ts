@@ -1,4 +1,4 @@
-import { Component, model, ModelSignal } from '@angular/core';
+import { Component, model, ModelSignal, signal } from '@angular/core';
 import { CheckDataRequest, ClioInfo } from '../_models';
 
 @Component({
@@ -6,13 +6,14 @@ import { CheckDataRequest, ClioInfo } from '../_models';
   template: ''
 })
 export class MockFiltersComponent {
+  titleMarkup = signal<Array<{ label: string; fn?: () => void }>>([]);
+
   modelClioInfo: ModelSignal<ClioInfo> = model({
     datasetChecks: {},
     list: [],
     listLength: -1,
     listAverageScore: -1,
-    filterOps: {},
-    titleMarkup: []
+    filterOps: {}
   } as ClioInfo);
 
   getDataServerDataRequest(): CheckDataRequest {

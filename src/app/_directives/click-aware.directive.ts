@@ -1,77 +1,49 @@
-import {
-  Directive,
-  ElementRef,
-  EventEmitter,
-  inject,
-  Input,
-  Output
-} from '@angular/core';
+import { Directive, ElementRef, inject, input, output } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
-import { Subscription } from 'rxjs';
 import { ClickService } from '../_services/click.service';
 
 @Directive({
   selector: '[libClickAware]',
-  exportAs: 'clickInfo',
-  standalone: true
+  exportAs: 'clickInfo'
 })
 export class ClickAwareDirective {
-  @Input() ignoreClasses: Array<string> = [];
-  @Input() clickAwareIgnoreWhen?: boolean;
-  @Output() clickOutside: EventEmitter<void> = new EventEmitter();
+  readonly ignoreClasses = input<Array<string>>([]);
+  readonly clickAwareIgnoreWhen = input<boolean>(false);
+  readonly clickOutside = output<void>();
 
   isClickedInside = false;
-  sub: Subscription;
 
-  private readonly clickService: ClickService;
-  private readonly elementRef: ElementRef;
+  private readonly clickService = inject(ClickService);
+  private readonly elementRef = inject(ElementRef<HTMLElement>);
 
-  /**
-   *  constructor
-   *  subscribe to the global document click host listener via the clickService
-   */
   constructor() {
-    this.clickService = inject(ClickService);
-    this.elementRef = inject(ElementRef);
-    this.sub = this.clickService.documentClickedTarget.subscribe(
-      (target: HTMLElement) => {
+    this.clickService.documentClickedTarget
+      .pipe(takeUntilDestroyed())
+      .subscribe((target: HTMLElement) => {
         this.documentClickListener(this.elementRef.nativeElement, target);
-      }
-    );
+      });
   }
 
-  /**
-   *  documentClickListener
-   *   update isClickedInside
-   *   emit event if outside
-   */
   documentClickListener(
     nativeElement: HTMLElement,
     clickTarget: HTMLElement
   ): void {
-    if (this.clickAwareIgnoreWhen) {
+    if (this.clickAwareIgnoreWhen()) {
       return;
     }
 
-    let shouldIgnore = false;
-
-    if (this.ignoreClasses.length > 0) {
-      let node = clickTarget;
-      while (node) {
-        this.ignoreClasses.forEach((clss: string) => {
-          if (node.classList?.contains(clss)) {
-            shouldIgnore = true;
-          }
-        });
-        node = node.parentNode as unknown as HTMLElement;
-      }
+    const ignored = this.ignoreClasses();
+    if (
+      ignored.length > 0 &&
+      ignored.some((cls) => clickTarget?.closest?.(`.${cls}`))
+    ) {
+      return;
     }
 
-    if (!shouldIgnore) {
-      this.isClickedInside = nativeElement.contains(clickTarget);
-      if (!this.isClickedInside) {
-        this.clickOutside.emit();
-      }
+    this.isClickedInside = nativeElement.contains(clickTarget);
+    if (!this.isClickedInside) {
+      this.clickOutside.emit();
     }
   }
 }

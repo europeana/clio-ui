@@ -2,16 +2,20 @@
 @use './colours';
 @use './variables';
 
-a {
+a,
+button.link-btn,
+.result-nav button {
   color: variables.$clio-colour;
   text-decoration: none;
 
-  &[disabled] {
+  &[disabled],
+  &:disabled {
     pointer-events: none;
   }
 
-  &:not([disabled]) {
+  &:not([disabled]):not(:disabled) {
     cursor: pointer;
+
     &:focus-visible,
     &:hover {
       color: variables.$clio-highlight-colour;
@@ -21,35 +25,30 @@ a {
   &:focus-visible {
     outline: none;
   }
-
-  &.external-link {
-    align-items: center;
-    display: flex;
-    &::after {
-      content: '';
-      display: inline-block;
-      width: 1em;
-      padding: 0 0.2em;
-      height: 1em;
-      background-image: icon_urls.svg-url-icon-external(variables.$clio-colour);
-      background-repeat: no-repeat;
-      background-position: center 0.1em;
-    }
-  }
 }
 
-.csv-download {
-  background-image: icon_urls.svg-url-icon-download(variables.$clio-colour);
-  display: block;
-  height: 1.25em;
-  margin: 0.5em auto 0 auto;
-  width: 1.25em;
+button.link-btn,
+.result-nav button {
+  appearance: none;
+  background: none;
+  border: none;
+  font: inherit;
+  padding: 0;
+}
 
-  &:focus-visible,
-  &:hover {
-    background-image: icon_urls.svg-url-icon-download(
-      variables.$clio-highlight-colour
-    );
+a.external-link {
+  align-items: center;
+  display: flex;
+
+  &::after {
+    content: '';
+    display: inline-block;
+    width: 1em;
+    padding: 0 0.2em;
+    height: 1em;
+    background-image: icon_urls.svg-url-icon-external(variables.$clio-colour);
+    background-repeat: no-repeat;
+    background-position: center 0.1em;
   }
 }
 
@@ -74,24 +73,15 @@ a {
       background-color: variables.$clio-highlight-colour;
     }
   }
+
   &:focus-visible {
     color: variables.$clio-highlight-colour;
     outline: none;
   }
 
-  &.asterisked::before {
-    content: '*';
-    position: absolute;
-    top: 0;
-    font-size: 24px;
-    display: block;
-    left: 50%;
-    height: 1em;
-    width: 1em;
-  }
-
   &.disabled {
     pointer-events: none;
+
     &::after {
       background-color: colours.$mid-grey;
     }
@@ -112,9 +102,11 @@ a {
   flex-direction: row;
   justify-content: center;
   margin-top: 3em;
-  a {
+
+  button {
     line-height: 1.5;
-    &[disabled] {
+
+    &:disabled {
       color: colours.$mid-grey;
     }
   }

@@ -15,7 +15,6 @@ import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import {
   FormBuilder,
   FormControl,
-  FormGroup,
   FormsModule,
   ReactiveFormsModule
 } from '@angular/forms';
@@ -41,9 +40,6 @@ interface FilterForm {
   percentLinksInOperationFrom: FormControl<number | null>;
   datasetName: FormControl<string | null>;
   datasetId: FormControl<string | null>;
-  datasetIds: FormGroup;
-  limit: FormControl<number | null>;
-  offset: FormControl<number | null>;
 }
 
 @Component({
@@ -71,10 +67,68 @@ export class FiltersComponent implements OnInit {
     initialValue: {} as Params
   });
 
-  public toInputSafeName = toInputSafeName;
-
   hasMoreAvailable = signal(false);
-  titleMarkup: Array<{ label: string; fn?: () => void }> = [];
+
+  public readonly titleMarkup = computed<
+    Array<{ label: string; fn?: () => void }>
+  >(() => {
+    const currentParams = this.queryParamsSignal();
+    const queryKeys = Object.keys(currentParams).filter(
+      (key) => !['offset', 'limit'].includes(key)
+    );
+
+    if (queryKeys.length === 0) {
+      return [{ label: 'All checks' }];
+    }
+
+    const res: Array<{ label: string; fn?: () => void }> = [];
+
+    queryKeys.forEach((key, index) => {
+      const rawValues = Array.isArray(currentParams[key])
+        ? currentParams[key]
+        : [currentParams[key]];
+      const values = rawValues.map((v) => fromInputSafeName(String(v)));
+
+      if (key === 'dateFrom' || key === 'dateTo') {
+        res.push(
+          { label: key === 'dateFrom' ? 'from' : 'until' },
+          { label: values[0], fn: () => this.removeParam(key) }
+        );
+        return;
+      }
+
+      if (index > 0) {
+        res.push({ label: 'and' });
+      }
+
+      const explicitFormatters: Record<string, (val: string) => string> = {
+        datasetId: (v) => `Dataset Id (${v})`,
+        datasetName: (v) => `Dataset Name "${v}"`,
+        percentLinksInOperationFrom: (v) => `Percent In Operation >= ${v}%`
+      };
+
+      if (explicitFormatters[key]) {
+        res.push({
+          label: explicitFormatters[key](values[0]),
+          fn: () => this.removeParam(key)
+        });
+        return;
+      }
+
+      // Dynamic multi-value checkbox filters (e.g., provider, dataProvider)
+      res.push({ label: key });
+      rawValues.forEach((rawVal, i) => {
+        if (i > 0) res.push({ label: 'or' });
+        res.push({
+          label: values[i],
+          fn: () => this.removeParam(key, rawVal)
+        });
+      });
+    });
+
+    return res;
+  });
+
   modelClioInfo: ModelSignal<ClioInfo> = model({
     datasetChecks: {},
     list: [],
@@ -89,40 +143,53 @@ export class FiltersComponent implements OnInit {
     dataProvider: ''
   });
 
-  public sortedFilterOptions = computed(() => {
+  private navigateWithParams(queryParams: Params): void {
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams
+    });
+  }
+
+  public checkedOptions = computed<Record<string, Set<string>>>(() => {
     const currentParams = this.queryParamsSignal();
+    const filterOps = this.modelClioInfo()?.filterOps;
+    const result: Record<string, Set<string>> = {};
+
+    if (!filterOps) return result;
+
+    Object.keys(filterOps).forEach((fieldKey) => {
+      const paramValue = currentParams[fieldKey];
+      if (!paramValue) {
+        result[fieldKey] = new Set();
+        return;
+      }
+
+      const values = Array.isArray(paramValue) ? paramValue : [paramValue];
+      result[fieldKey] = new Set(values.map((v) => String(v)));
+    });
+
+    return result;
+  });
+
+  public sortedFilterOptions = computed(() => {
     const clioInfo = this.modelClioInfo();
     const searchFilters = this.optionFilters();
+    const checkedMap = this.checkedOptions();
     const result: { [key: string]: string[] } = {};
 
-    if (!clioInfo?.filterOps) return result;
+    if (!clioInfo?.filterOps) {
+      return result;
+    }
 
     Object.keys(clioInfo.filterOps).forEach((fieldKey) => {
       const rawOptions = clioInfo.filterOps[fieldKey] || [];
-      const searchText = searchFilters[fieldKey] || '';
-      const filtered = filterList(searchText, rawOptions);
+      const filtered = filterList(searchFilters[fieldKey] || '', rawOptions);
+      const checkedSet = checkedMap[fieldKey];
 
       result[fieldKey] = [...filtered].sort((a, b) => {
-        const queryParamValue = currentParams[fieldKey];
-        if (!queryParamValue) return 0;
-
-        const safeA = toInputSafeName(a);
-        const safeB = toInputSafeName(b);
-
-        const aChecked = Array.isArray(queryParamValue)
-          ? queryParamValue.includes(safeA)
-          : String(queryParamValue) === safeA;
-        const bChecked = Array.isArray(queryParamValue)
-          ? queryParamValue.includes(safeB)
-          : String(queryParamValue) === safeB;
-
-        if (aChecked && !bChecked) {
-          return -1;
-        }
-        if (!aChecked && bChecked) {
-          return 1;
-        }
-        return 0;
+        const aChecked = checkedSet?.has(a) ?? false;
+        const bChecked = checkedSet?.has(b) ?? false;
+        return Number(bChecked) - Number(aChecked);
       });
     });
 
@@ -144,10 +211,7 @@ export class FiltersComponent implements OnInit {
     dateTo: this.fb.control<string | null>(''),
     percentLinksInOperationFrom: this.fb.control<number | null>(null),
     datasetName: this.fb.control<string | null>(''),
-    datasetId: this.fb.control<string | null>(''),
-    datasetIds: this.fb.group({}),
-    limit: this.fb.control<number | null>(25),
-    offset: this.fb.control<number | null>(0)
+    datasetId: this.fb.control<string | null>('')
   });
 
   error?: HttpErrorResponse;
@@ -160,24 +224,8 @@ export class FiltersComponent implements OnInit {
         const datasetName = qp['datasetName'];
         const percentLinksInOperation = qp['percentLinksInOperationFrom'];
 
-        if (datasetId) {
-          const datasetIds = this.form.get('datasetIds') as FormGroup;
-          if (datasetIds) {
-            // Flatten dynamic strings array parameters natively
-            const idStr = Array.isArray(datasetId) ? datasetId[0] : datasetId;
-            `${idStr}`.split(',').forEach((part: string) => {
-              const trimmed = part.trim();
-              if (trimmed && !datasetIds.contains(trimmed)) {
-                datasetIds.addControl(trimmed, this.fb.control(trimmed));
-              }
-            });
-          }
-        }
-
         const dateFrom = qp['dateFrom'];
         const dateTo = qp['dateTo'];
-        const limit = qp['limit'] ?? 25;
-        const offset = qp['offset'] ?? 0;
 
         this.form.patchValue(
           {
@@ -191,9 +239,7 @@ export class FiltersComponent implements OnInit {
               : (datasetName ?? ''),
             percentLinksInOperationFrom: percentLinksInOperation
               ? Number(percentLinksInOperation)
-              : null,
-            limit: Number(limit),
-            offset: Number(offset)
+              : null
           },
           { emitEvent: false }
         );
@@ -202,144 +248,46 @@ export class FiltersComponent implements OnInit {
       });
   }
 
-  getDateAsISOString(localDate: Date): string {
-    if (Number.isNaN(localDate.getTime())) return '';
-    const date = new Date(localDate.toISOString());
-    const dateUTC = new Date(
-      date.getTime() - localDate.getTimezoneOffset() * 60000
-    );
-    return dateUTC.toISOString().split('T')[0];
-  }
+  private removeParam(key: string, valueToRemove?: string): void {
+    const updatedParams: Params = { ...this.queryParamsSignal(), offset: 0 };
 
-  generateTitleMarkup(): Array<{ label: string; fn?: () => void }> {
-    const res: Array<{ label: string; fn?: () => void }> = [];
-    const currentParams = this.queryParamsSignal();
+    if (valueToRemove !== undefined) {
+      const current = Array.isArray(updatedParams[key])
+        ? updatedParams[key]
+        : [updatedParams[key]];
+      const remaining = current.filter((val: unknown) => val !== valueToRemove);
 
-    const queryKeys = Object.keys(currentParams).filter((key: string) => {
-      return !['offset', 'limit'].includes(key);
-    });
-
-    if (!queryKeys || queryKeys.length === 0) {
-      res.push({ label: 'All checks' });
-      return res;
+      if (remaining.length > 0) {
+        updatedParams[key] = remaining;
+      } else {
+        delete updatedParams[key];
+      }
+    } else {
+      delete updatedParams[key];
     }
 
-    queryKeys.forEach((key: string, index: number) => {
-      const rawValues = Array.isArray(currentParams[key])
-        ? currentParams[key]
-        : [currentParams[key]];
-
-      const values = rawValues.map((paramName: unknown) =>
-        fromInputSafeName(String(paramName))
-      );
-
-      if (key === 'dateFrom') {
-        res.push(
-          { label: 'from' },
-          {
-            label: `${values[0]}`,
-            fn: () => {
-              this.form.patchValue({ dateFrom: '', offset: 0 });
-              this.updatePageUrl();
-            }
-          }
-        );
-      } else if (key === 'dateTo') {
-        res.push(
-          { label: 'until' },
-          {
-            label: `${values[0]}`,
-            fn: () => {
-              this.form.patchValue({ dateTo: '', offset: 0 });
-              this.updatePageUrl();
-            }
-          }
-        );
-      } else if (key === 'datasetId') {
-        const label = 'Dataset Id';
-        if (index > 0) res.push({ label: 'and' });
-        res.push({
-          label: `${label} (${values[0]})`,
-          fn: () => {
-            this.form.patchValue({ datasetId: '', offset: 0 });
-            this.updatePageUrl();
-          }
-        });
-      } else if (key === 'datasetName') {
-        const label = 'Dataset Name';
-        if (index > 0) res.push({ label: 'and' });
-        res.push({
-          label: `${label} "${values[0]}"`,
-          fn: () => {
-            this.form.patchValue({ datasetName: '', offset: 0 });
-            this.updatePageUrl();
-          }
-        });
-      } else if (key === 'percentLinksInOperationFrom') {
-        const label = 'Percent In Operation';
-        if (index > 0) res.push({ label: 'and' });
-        res.push({
-          label: `${label} >= ${values[0]}%`,
-          fn: () => {
-            this.form.patchValue({
-              percentLinksInOperationFrom: null,
-              offset: 0
-            });
-            this.updatePageUrl();
-          }
-        });
-      } else {
-        rawValues.forEach((valPart: string, indexInner: number) => {
-          if (indexInner === 0) {
-            res.push({ label: index > 0 ? 'and ' + key : key });
-          }
-
-          res.push({
-            label: `${values[indexInner]}`,
-            fn: () => {
-              // Mutate a local query parameter clone directly from the signal state context
-              const updatedQueryParams = { ...this.queryParamsSignal() };
-              let currentValues = Array.isArray(updatedQueryParams[key])
-                ? [...updatedQueryParams[key]]
-                : [updatedQueryParams[key]];
-
-              // Filter out the active clicked entry matching the internal raw parameter string
-              currentValues = currentValues.filter(
-                (val) => val !== rawValues[indexInner]
-              );
-
-              if (currentValues.length > 0) {
-                updatedQueryParams[key] = currentValues;
-              } else {
-                delete updatedQueryParams[key];
-              }
-
-              this.form.patchValue({ offset: 0 }, { emitEvent: false });
-              this.updatePageUrl(false, updatedQueryParams);
-            }
-          });
-
-          if (indexInner !== rawValues.length - 1) {
-            res.push({ label: 'or' });
-          }
-        });
-      }
+    this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: updatedParams
     });
-    return res;
   }
 
   bumpPage(): void {
-    const offset = Number(this.form.value.offset ?? 0);
-    const limit = Number(this.form.value.limit ?? 25);
-    this.form.patchValue({ offset: offset + limit });
-    this.updatePageUrl();
+    const params = this.queryParamsSignal();
+    const offset = Number(params['offset'] ?? 0);
+    const limit = Number(params['limit'] ?? 25);
+    this.navigateWithParams({ ...params, offset: offset + limit, limit });
   }
 
   dropPage(): void {
-    const offset = Number(this.form.value.offset ?? 0);
-    const limit = Number(this.form.value.limit ?? 25);
-    this.form.patchValue({ offset: Math.max(0, offset - limit) });
-    this.updatePageUrl();
+    const params = this.queryParamsSignal();
+    const offset = Number(params['offset'] ?? 0);
+    const limit = Number(params['limit'] ?? 25);
+    this.navigateWithParams({
+      ...params,
+      offset: Math.max(0, offset - limit),
+      limit
+    });
   }
 
   /**
@@ -354,8 +302,8 @@ export class FiltersComponent implements OnInit {
       percentLinksInOperationFrom: Number(
         this.form.value.percentLinksInOperationFrom ?? 0
       ),
-      offset: Number(this.form.value.offset ?? 0),
-      limit: Number(this.form.value.limit ?? 25),
+      offset: Number(currentParams['offset'] ?? 0),
+      limit: Number(currentParams['limit'] ?? 25),
       dateFrom: this.form.value.dateFrom ?? '',
       dateTo: this.form.value.dateTo ?? '',
       datasetName: this.form.value.datasetName
@@ -390,17 +338,6 @@ export class FiltersComponent implements OnInit {
     });
 
     return { filters } as CheckDataRequest;
-  }
-
-  isCheckboxChecked(filterName: string, option: string): boolean {
-    const currentParams = this.queryParamsSignal();
-    const queryParamValue = currentParams[filterName];
-    if (!queryParamValue) return false;
-
-    const safeName = toInputSafeName(option);
-    return Array.isArray(queryParamValue)
-      ? queryParamValue.includes(safeName)
-      : String(queryParamValue) === safeName;
   }
 
   loadData(): void {
@@ -455,34 +392,27 @@ export class FiltersComponent implements OnInit {
           : 0;
 
         const datasetChecks = this.api.groupChecksByDatasetId(list);
-        const titleMarkup = this.generateTitleMarkup();
 
         this.modelClioInfo.set({
           filterOps: cleanOps,
           datasetChecks,
           list,
           listLength: list.length,
-          listAverageScore,
-          titleMarkup
+          listAverageScore
         });
       });
   }
 
-  updatePageUrl(clearPagination = false, queryParamsOverride?: Params): void {
-    if (clearPagination) {
-      this.form.patchValue({ offset: 0 }, { emitEvent: false });
-    }
-
+  updatePageUrl(clearPagination = false): void {
+    const currentParams = this.queryParamsSignal();
     const qp: Params = {
-      ...this.getFilterParams(queryParamsOverride),
-      ...this.getFormQueryParams()
+      ...this.getFilterParams(currentParams),
+      ...this.getFormQueryParams(),
+      limit: Number(currentParams['limit'] ?? 25),
+      offset: clearPagination ? 0 : Number(currentParams['offset'] ?? 0)
     };
 
-    this.router.navigate([], {
-      relativeTo: this.route,
-      queryParams: qp,
-      queryParamsHandling: ''
-    });
+    this.navigateWithParams(qp);
   }
 
   private getFilterParams(sourceParams?: Params): Params {
@@ -508,41 +438,17 @@ export class FiltersComponent implements OnInit {
     const qp: Params = {};
     const values = this.form.value;
 
-    if (values.dateFrom) qp['dateFrom'] = this.formatDateParam(values.dateFrom);
-    if (values.dateTo) qp['dateTo'] = this.formatDateParam(values.dateTo);
+    if (values.dateFrom) qp['dateFrom'] = values.dateFrom;
+    if (values.dateTo) qp['dateTo'] = values.dateTo;
     if (values.datasetId) qp['datasetId'] = values.datasetId;
     if (values.datasetName) qp['datasetName'] = values.datasetName;
-    if (values.limit) qp['limit'] = values.limit;
 
-    if (values.offset !== null && values.offset !== undefined) {
-      qp['offset'] = values.offset;
-    }
-
-    if (this.hasValidStringValue(values.percentLinksInOperationFrom)) {
-      qp['percentLinksInOperationFrom'] = values.percentLinksInOperationFrom;
+    const percent = values.percentLinksInOperationFrom;
+    if (percent !== null && percent !== undefined && String(percent) !== '') {
+      qp['percentLinksInOperationFrom'] = percent;
     }
 
     return qp;
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private formatDateParam(date: any): string {
-    return typeof date === 'string'
-      ? date
-      : this.getDateAsISOString(new Date(date));
-  }
-
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  private hasValidStringValue(val: any): boolean {
-    return val !== null && val !== undefined && String(val) !== '';
-  }
-
-  goToPage(pageIndex: number): void {
-    const currentLimit = Number(this.form.value.limit ?? 25);
-    const targetOffset = Math.max(0, pageIndex * currentLimit);
-
-    this.form.patchValue({ offset: targetOffset });
-    this.updatePageUrl();
   }
 
   onFilterCheckboxToggle(filterName: string, option: string): void {
