@@ -117,11 +117,14 @@ describe('API Service', () => {
     expect(sentBody.filters.dataProvider).toEqual([]);
     expect(sentBody.filters.datasetId).toEqual([]);
     expect(sentBody.filters.datasetName).toEqual([]);
-    expect(sentBody.filters.excludedDatasetId).toEqual([]);
+
     expect(sentBody.filters.dateFrom).toBe('2026-01-01');
     expect(sentBody.filters.dateTo).toBe('2026-12-31');
     expect(sentBody.filters.percentLinksInOperationFrom).toBe(0);
-    expect(sentBody.filters.percentLinksInOperationTo).toBe(100);
+
+    expect(sentBody.filters.excludedDatasetId).toBeUndefined();
+    expect(sentBody.filters.percentLinksInOperationTo).toBeUndefined();
+
     expect(sentBody.pagination.offset).toBe(0);
     expect(sentBody.pagination.limit).toBe(25);
 
@@ -181,8 +184,7 @@ describe('API Service', () => {
     } as unknown as DownloadRequest;
     const downloadSpy = jest
       .spyOn(service, 'download')
-      .mockResolvedValue(undefined);
-
+      .mockImplementation(() => undefined);
     service.getDownload(mockRequest);
     const req = httpTesting.expectOne(url);
     req.flush('Server Error', { status: 500, statusText: 'Server Error' });
