@@ -187,10 +187,9 @@ $cell-height: 2.25em;
   }
 
   &.extra-col {
-    grid-template-columns: max-content 2rem auto minmax(6.5rem, 1fr) minmax(
-        0,
-        1.4fr
-      ) minmax(0, 1.1fr) auto;
+    grid-template-columns:
+      max-content 2rem auto minmax(6.5rem, 1fr) minmax(0, 1.4fr)
+      minmax(0, 1.1fr) auto;
 
     .summary-bar + .list-header {
       grid-column: 1 / 4;

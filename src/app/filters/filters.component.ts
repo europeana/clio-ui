@@ -362,8 +362,12 @@ export class FiltersComponent implements OnInit {
           (sum, obj) => sum + (obj.percentLinksInOperation ?? 0),
           0
         );
+
         const listAverageScore = list.length
-          ? Math.floor(totalScore / (list.length * 20))
+          ? Math.min(
+              4,
+              Math.max(0, Math.floor(totalScore / (list.length * 20)))
+            )
           : 0;
 
         const datasetChecks = this.api.groupChecksByDatasetId(list);

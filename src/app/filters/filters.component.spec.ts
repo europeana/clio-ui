@@ -2,11 +2,11 @@ import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ActivatedRoute, ParamMap, Params, Router } from '@angular/router';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 
 import { APIService } from '../_services';
 import { MockAPIService, MockAPIServiceErrors } from '../_mocked';
-import { ClioInfo } from '../_models';
+import { ClioCheck, ClioInfo } from '../_models';
 
 import { FiltersComponent } from './filters.component';
 
@@ -15,6 +15,7 @@ describe('FiltersComponent', () => {
   let fixture: ComponentFixture<FiltersComponent>;
   let router: Router;
   let queryParams$: BehaviorSubject<Params>;
+  let api: APIService;
 
   const createMockParamMap = (params: Record<string, string>): ParamMap => ({
     has: (key: string) => key in params,
@@ -54,6 +55,7 @@ describe('FiltersComponent', () => {
       ]
     }).compileComponents();
     router = TestBed.inject(Router);
+    api = TestBed.inject(APIService);
   };
 
   describe('Normal Operations', () => {
@@ -390,6 +392,22 @@ describe('FiltersComponent', () => {
 
       const output = component.sortedFilterOptions();
       expect(output['provider'][0]).toBe('Germany');
+    });
+
+    it('should clamp listAverageScore to 4 when average score is 100%', () => {
+      jest.spyOn(api, 'getFilteredClioChecks').mockReturnValue(
+        of({
+          results: [
+            { id: 1, datasetId: '1', percentLinksInOperation: 100 },
+            { id: 2, datasetId: '2', percentLinksInOperation: 100 }
+          ] as ClioCheck[],
+          filterOptions: {},
+          pagination: { hasMoreAvailable: false, limit: 25, offset: 0 }
+        })
+      );
+      fixture.detectChanges();
+      component.loadData();
+      expect(component.modelClioInfo().listAverageScore).toBe(4);
     });
   });
 
