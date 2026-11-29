@@ -137,9 +137,14 @@ $cell-height: 2.25em;
 
     .clio-state {
       display: flex;
+      font-size: inherit;
       justify-self: flex-end;
       align-self: center;
       transform: scale(0.75);
+
+      &[disabled] {
+        cursor: default;
+      }
     }
 
     .csv-download-block {
@@ -249,7 +254,7 @@ $cell-height: 2.25em;
   }
 
   &.opened::after {
-    transform: translate(-0.875em, 0) rotate(90deg) scale(0.75);
+    transform: translate(-1.05em, 2px) rotate(90deg) scale(0.75);
   }
 
   &.opened .opener-content-detail {

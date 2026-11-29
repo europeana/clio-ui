@@ -26,15 +26,14 @@
 </ng-template>
 
 <ng-template #stateLink let-score="score" let-fnToggle="fnToggle">
-  <a
+  <button
     [attr.disabled]="!!fnToggle ? null : 'disabled'"
     (click)="fnToggle ? fnToggle() : undefined"
-    (keyUp.enter)="fnToggle ? fnToggle() : undefined"
     [tabindex]="fnToggle ? 0 : -1"
     [ngClass]="getClioClass(score)"
     class="clio-state"
     title="links in operation: {{ score }}%"
-  ></a>
+  ></button>
 </ng-template>
 
 <ng-template #bar let-score="score" let-fnCancel="fnCancel">
@@ -154,16 +153,15 @@
             >
             </ng-container>
           }
-          <span class="state-display">
-            <ng-container
-              [ngTemplateOutlet]="stateLink"
-              [ngTemplateOutletContext]="{
-                score: group.percentLinksInOperation,
-                fnToggle: toggleGraphMode.bind(this)
-              }"
-            >
-            </ng-container>
-          </span>
+
+          <ng-container
+            [ngTemplateOutlet]="stateLink"
+            [ngTemplateOutletContext]="{
+              score: group.percentLinksInOperation,
+              fnToggle: toggleGraphMode.bind(this)
+            }"
+          >
+          </ng-container>
 
           <button
             [attr.title]="
