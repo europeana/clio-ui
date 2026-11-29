@@ -174,7 +174,6 @@ $cell-height: 2.25em;
     grid-column: 1 / -1;
     display: grid;
     grid-template-columns: subgrid;
-
     * {
       line-height: $cell-height;
     }
@@ -327,23 +326,24 @@ $cell-height: 2.25em;
   }
 
   .title {
-    overflow-wrap: break-word;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4em;
     margin-left: 1rem;
+    margin-right: 1rem;
     text-transform: capitalize;
+
+    > * {
+      line-height: 1.5;
+    }
 
     a {
       color: variables.$clio-highlight-colour;
+
       &:focus-visible,
       &:hover {
         color: variables.$text-colour;
       }
-      & + span {
-        padding: 0 0.4em;
-      }
-    }
-
-    :first-child {
-      padding-right: 0.4em;
     }
   }
 }

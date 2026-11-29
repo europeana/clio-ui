@@ -16,6 +16,7 @@ import { apiSettings } from '../../environments/apisettings';
 export class APIService {
   private readonly http = inject(HttpClient);
   readonly isDownloading = signal(false);
+  readonly isLoading = signal(false);
 
   /** groupChecksByDatasetId
    *  maps array entries - keys by dataset id,
@@ -40,6 +41,7 @@ export class APIService {
   getFilteredClioChecks(
     request: CheckDataRequest
   ): Observable<CheckDataResults> {
+    this.isLoading.set(true);
     const originFilters = request.filters || {};
     const toArray = (val: unknown): string[] => (Array.isArray(val) ? val : []);
 
@@ -97,6 +99,8 @@ export class APIService {
               dataset['datasetLastIndex'] || new Date().toISOString()
             )
           }));
+
+          this.isLoading.set(false);
 
           return {
             filterOptions: {

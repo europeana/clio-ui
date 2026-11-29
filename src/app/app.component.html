@@ -14,11 +14,16 @@
         [titleMarkup]="filters.titleMarkup()"
       ></app-listing>
 
-      <div class="result-nav">
+      <div
+        class="result-nav"
+        [ngClass]="{
+          wait: isLoading()
+        }"
+      >
         <button
           type="button"
           (click)="loadPrevPage()"
-          [disabled]="!canLoadPrevPageSignal()"
+          [disabled]="isLoading() || !canLoadPrevPageSignal()"
         >
           &laquo;
         </button>
@@ -28,7 +33,7 @@
         <button
           type="button"
           (click)="loadNextPage()"
-          [disabled]="!canLoadNextPageSignal()"
+          [disabled]="isLoading() || !canLoadNextPageSignal()"
         >
           &raquo;
         </button>

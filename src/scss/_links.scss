@@ -99,14 +99,19 @@ a.external-link {
 
 .result-nav {
   display: flex;
-  flex-direction: row;
   justify-content: center;
   margin-top: 3em;
 
   button {
     line-height: 1.5;
-
     &:disabled {
+      color: colours.$mid-grey;
+    }
+  }
+
+  &.wait {
+    cursor: wait;
+    button {
       color: colours.$mid-grey;
     }
   }

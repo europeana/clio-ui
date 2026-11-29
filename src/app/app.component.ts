@@ -6,6 +6,7 @@ import {
   Signal,
   viewChild
 } from '@angular/core';
+import { NgClass } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params } from '@angular/router';
 
@@ -19,7 +20,7 @@ import { ListingComponent } from './listing';
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
-  imports: [FiltersComponent, HeaderComponent, ListingComponent]
+  imports: [FiltersComponent, HeaderComponent, ListingComponent, NgClass]
 })
 export class AppComponent {
   title = 'Clio UI';
@@ -30,6 +31,8 @@ export class AppComponent {
 
   readonly listing = viewChild.required<ListingComponent>('listing');
   readonly filters = viewChild.required<FiltersComponent>('filters');
+
+  readonly isLoading = this.api.isLoading;
 
   /**
    * documentClick

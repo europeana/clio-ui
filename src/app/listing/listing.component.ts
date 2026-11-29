@@ -43,9 +43,6 @@ export class ListingComponent {
   private readonly apiService = inject(APIService);
 
   graphMode = signal(false);
-
-  //fetchedDatasetIds = new Set<string>();
-
   requestDownloadAll = output<void>();
   requestDownloadDataset = output<string>();
 
