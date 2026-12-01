@@ -11,6 +11,7 @@ import {
 export class MockAPIService {
   errorMode = false;
   isDownloading = signal(false);
+  isLoading = signal(false);
 
   getError<T>(msg: string): Observable<T> {
     return timer(1).pipe(
@@ -33,8 +34,8 @@ export class MockAPIService {
     }
     return of({
       filterOptions: {
-        datasetId: [''],
-        datasetName: ['']
+        provider: [],
+        dataProvider: []
       },
       results: [],
       pagination: {

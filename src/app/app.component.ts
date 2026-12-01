@@ -6,11 +6,12 @@ import {
   Signal,
   viewChild
 } from '@angular/core';
+import { NgClass } from '@angular/common';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Params } from '@angular/router';
 
 import { apiSettings } from '../environments/apisettings';
-import { ClioCheck, DownloadRequest } from './_models';
+import { DownloadRequest } from './_models';
 import { APIService, ClickService } from './_services';
 import { HeaderComponent } from './header';
 import { FiltersComponent } from './filters';
@@ -19,7 +20,7 @@ import { ListingComponent } from './listing';
 @Component({
   selector: 'app-root',
   templateUrl: './app.component.html',
-  imports: [FiltersComponent, HeaderComponent, ListingComponent]
+  imports: [FiltersComponent, HeaderComponent, ListingComponent, NgClass]
 })
 export class AppComponent {
   title = 'Clio UI';
@@ -30,6 +31,8 @@ export class AppComponent {
 
   readonly listing = viewChild.required<ListingComponent>('listing');
   readonly filters = viewChild.required<FiltersComponent>('filters');
+
+  readonly isLoading = this.api.isLoading;
 
   /**
    * documentClick
@@ -42,55 +45,23 @@ export class AppComponent {
     this.clickService.documentClickedTarget.next(event.target);
   }
 
-  public downloadCheck(id: number): void {
-    this.api.getDownload({
-      filters: { id: [`${id}`] }
-    } as DownloadRequest);
-  }
-
   public downloadDataset(id: string): void {
-    const datasetRuns = this.listing().clioInfo().datasetChecks[id]?.list || [];
-    const activeChecks = this.listing().selectedCheckIds();
-
-    const exclusionList: string[] = [];
-    datasetRuns.forEach((run: ClioCheck) => {
-      if (!activeChecks.has(run.id!)) {
-        exclusionList.push(`${run.id}`);
-      }
-    });
-
     const downloadRequest = this.filters().getDataServerDataRequest();
     downloadRequest.filters['datasetId'] = [id];
 
-    const payload = {
+    this.api.getDownload({
       ...downloadRequest,
-      excluded_check_ids: exclusionList,
       pagination: { offset: 0, limit: 100000 }
-    };
-
-    this.api.getDownload(payload as unknown as DownloadRequest);
+    } as unknown as DownloadRequest);
   }
 
   public downloadAll(): void {
-    const allVisibleRuns = this.listing().clioInfo()?.list || [];
-    const activeChecks = this.listing().selectedCheckIds();
-
-    const exclusionList: string[] = [];
-    allVisibleRuns.forEach((run: ClioCheck) => {
-      if (!activeChecks.has(run.id!)) {
-        exclusionList.push(`${run.id}`);
-      }
-    });
-
     const downloadRequest = this.filters().getDataServerDataRequest();
 
-    const payload = {
+    this.api.getDownload({
       ...downloadRequest,
-      excluded_check_ids: exclusionList,
       pagination: { offset: 0, limit: 100000 }
-    };
-
-    this.api.getDownload(payload as unknown as DownloadRequest);
+    } as unknown as DownloadRequest);
   }
 
   private readonly queryParamsSignal = toSignal<Params, Params>(

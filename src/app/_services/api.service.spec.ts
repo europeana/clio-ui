@@ -117,11 +117,14 @@ describe('API Service', () => {
     expect(sentBody.filters.dataProvider).toEqual([]);
     expect(sentBody.filters.datasetId).toEqual([]);
     expect(sentBody.filters.datasetName).toEqual([]);
-    expect(sentBody.filters.excludedDatasetId).toEqual([]);
+
     expect(sentBody.filters.dateFrom).toBe('2026-01-01');
     expect(sentBody.filters.dateTo).toBe('2026-12-31');
     expect(sentBody.filters.percentLinksInOperationFrom).toBe(0);
-    expect(sentBody.filters.percentLinksInOperationTo).toBe(100);
+
+    expect(sentBody.filters.excludedDatasetId).toBeUndefined();
+    expect(sentBody.filters.percentLinksInOperationTo).toBeUndefined();
+
     expect(sentBody.pagination.offset).toBe(0);
     expect(sentBody.pagination.limit).toBe(25);
 
@@ -156,6 +159,93 @@ describe('API Service', () => {
     expect(checks[0].datasetName).toBe('Name');
   });
 
+  it('should map populated and fallback dataset fields and runs', async () => {
+    // 1. getFilteredClioChecks mapping (populated item + empty fallback item + filterOptions)
+    const datasetsPromise = firstValueFrom(
+      service.getFilteredClioChecks({} as CheckDataRequest)
+    );
+
+    const datasetsReq = httpTesting.expectOne(
+      `${apiSettings.serverAPI}/datasets`
+    );
+    datasetsReq.flush({
+      datasets: [
+        {
+          datasetId: '42',
+          datasetName: 'Populated Set',
+          datasetSize: 12,
+          datasetLastIndex: '2026-05-10',
+          provider: 'ProvA',
+          dataProvider: 'DataProvB',
+          percentLinksInOperation: 88
+        },
+        {}
+      ],
+      filterOptions: {
+        provider: ['ProvA'],
+        dataProvider: ['DataProvB']
+      }
+    });
+
+    const mapped = await datasetsPromise;
+    expect(mapped.results).toHaveLength(2);
+    expect(mapped.results[0]).toMatchObject({
+      id: 42,
+      datasetId: '42',
+      datasetName: 'Populated Set',
+      datasetSize: 12,
+      datasetLastIndex: '2026-05-10',
+      date: '2026-05-10',
+      provider: 'ProvA',
+      dataProvider: 'DataProvB',
+      percentLinksInOperation: 88
+    });
+    expect(mapped.results[1]).toMatchObject({
+      datasetId: 'N/A',
+      datasetName: 'Unnamed Dataset',
+      datasetSize: 0,
+      datasetLastIndex: '2026-01-01',
+      provider: 'N/A',
+      dataProvider: 'N/A',
+      percentLinksInOperation: 0
+    });
+
+    expect(mapped.filterOptions).toEqual({
+      provider: ['ProvA'],
+      dataProvider: ['DataProvB']
+    });
+
+    // 2. getDatasetRuns fallback branches (missing score + non-array payload)
+    const runsPromise = firstValueFrom(
+      service.getDatasetRuns('DS-1', 'Name', 'Prov', 'DataProv')
+    );
+    const runsReq = httpTesting.expectOne(
+      `${apiSettings.serverAPI}/runs?datasetId=DS-1`
+    );
+    runsReq.flush([{ runId: '102', startingTime: '2026-10-17' }]);
+    const runs = await runsPromise;
+    expect(runs[0]).toEqual({
+      id: 102,
+      datasetId: 'DS-1',
+      datasetName: 'Name',
+      provider: 'Prov',
+      dataProvider: 'DataProv',
+      date: '2026-10-17',
+      percentLinksInOperation: 0
+    });
+
+    const emptyRunsPromise = firstValueFrom(
+      service.getDatasetRuns('DS-1', 'Name', 'Prov', 'DataProv')
+    );
+    const emptyRunsReq = httpTesting.expectOne(
+      `${apiSettings.serverAPI}/runs?datasetId=DS-1`
+    );
+    emptyRunsReq.flush(null);
+    expect(await emptyRunsPromise).toEqual([]);
+
+    httpTesting.verify();
+  });
+
   it('should get the download', () => {
     const url = `${apiSettings.serverAPI}/runs/links/export`;
     const mockRequest = {
@@ -181,8 +271,7 @@ describe('API Service', () => {
     } as unknown as DownloadRequest;
     const downloadSpy = jest
       .spyOn(service, 'download')
-      .mockResolvedValue(undefined);
-
+      .mockImplementation(() => undefined);
     service.getDownload(mockRequest);
     const req = httpTesting.expectOne(url);
     req.flush('Server Error', { status: 500, statusText: 'Server Error' });

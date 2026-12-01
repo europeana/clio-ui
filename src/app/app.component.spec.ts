@@ -1,11 +1,5 @@
-import {
-  CUSTOM_ELEMENTS_SCHEMA,
-  signal,
-  Signal,
-  WritableSignal
-} from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA, signal, WritableSignal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { FormGroup } from '@angular/forms';
 import { ActivatedRoute, Params } from '@angular/router';
 import { By } from '@angular/platform-browser';
 import { BehaviorSubject } from 'rxjs';
@@ -15,7 +9,6 @@ import {
   MockAPIServiceErrors,
   MockFiltersComponent
 } from './_mocked';
-import { ClioCheck } from './_models';
 import { APIService, ClickService } from './_services';
 
 import { AppComponent } from './app.component';
@@ -30,22 +23,15 @@ describe('AppComponent', () => {
 
   let mockFilters: {
     hasMoreAvailable: WritableSignal<boolean>;
-    form: FormGroup;
+    titleMarkup: WritableSignal<Array<{ label: string; fn?: () => void }>>;
     getDataServerDataRequest: jest.Mock;
     dropPage: jest.Mock;
     bumpPage: jest.Mock;
   };
 
   let mockListing: {
-    form: FormGroup;
     clioInfo: WritableSignal<Record<string, unknown>>;
-    selectedCheckIds: Signal<Set<number>>;
-    selectedDatasetIds: Signal<Set<string>>;
   };
-
-  const formVals = {
-    value: { check_ids: ['1'], offset: 0, limit: 5 }
-  } as unknown as FormGroup;
 
   const configureTestbed = (errorMode = false): void => {
     mockQueryParams$ = new BehaviorSubject<Params>({ offset: 0, limit: 25 });
@@ -79,17 +65,14 @@ describe('AppComponent', () => {
 
       mockFilters = {
         hasMoreAvailable: signal(false),
-        form: formVals,
+        titleMarkup: signal([]),
         getDataServerDataRequest: jest.fn().mockReturnValue({ filters: {} }),
         dropPage: jest.fn(),
         bumpPage: jest.fn()
       };
 
       mockListing = {
-        form: formVals,
-        clioInfo: signal({ datasetChecks: {} }),
-        selectedCheckIds: signal(new Set<number>()),
-        selectedDatasetIds: signal(new Set<string>())
+        clioInfo: signal({ datasetChecks: {} })
       };
 
       Object.defineProperty(app, 'filters', {
@@ -128,55 +111,28 @@ describe('AppComponent', () => {
       expect(spyNext).toHaveBeenCalledTimes(2);
     });
 
-    it('should download datasets and map run IDs correctly', () => {
+    it('should download datasets with datasetId filter', () => {
       jest.spyOn(api, 'getDownload');
-
-      mockListing.form = {
-        value: { check_ids: { '123': false } }
-      } as unknown as FormGroup;
-
-      mockListing.clioInfo.set({
-        datasetChecks: { x: { list: [{ id: 123 } as ClioCheck] } }
-      });
 
       app.downloadDataset('x');
 
       expect(mockFilters.getDataServerDataRequest).toHaveBeenCalled();
-      expect(api.getDownload).toHaveBeenCalled();
+      expect(api.getDownload).toHaveBeenCalledWith({
+        filters: { datasetId: ['x'] },
+        pagination: { offset: 0, limit: 100000 }
+      });
     });
 
     it('should download all', () => {
       jest.spyOn(api, 'getDownload');
-      mockListing.form = formVals;
+
       app.downloadAll();
 
       expect(mockFilters.getDataServerDataRequest).toHaveBeenCalled();
-      expect(api.getDownload).toHaveBeenCalled();
-    });
-
-    it('should compile an accurate exclusions map inside downloadAll loops', () => {
-      jest.spyOn(api, 'getDownload').mockImplementation(() => undefined);
-
-      mockListing.clioInfo.set({
-        list: [{ id: 10 }, { id: 20 }, { id: 30 }]
-      } as any);
-
-      const activeSelections = new Set<number>([20]);
-      (mockListing as any).selectedCheckIds = signal(activeSelections);
-
-      app.downloadAll();
-
-      expect(api.getDownload).toHaveBeenCalledWith(
-        expect.objectContaining({
-          excluded_check_ids: ['10', '30']
-        })
-      );
-    });
-
-    it('should download checking records by precise single ID', () => {
-      jest.spyOn(api, 'getDownload');
-      app.downloadCheck(1);
-      expect(api.getDownload).toHaveBeenCalled();
+      expect(api.getDownload).toHaveBeenCalledWith({
+        filters: {},
+        pagination: { offset: 0, limit: 100000 }
+      });
     });
 
     it('should drop the page configuration and let route sync handle loading', () => {
@@ -214,8 +170,8 @@ describe('AppComponent', () => {
         count: number,
         params?: { offset: number; limit: number }
       ): string => {
-        app.listing().clioInfo.set({
-          ...app.listing().clioInfo(),
+        mockListing.clioInfo.set({
+          ...mockListing.clioInfo(),
           list: Array(count).fill({ id: 1 })
         });
         if (params) {

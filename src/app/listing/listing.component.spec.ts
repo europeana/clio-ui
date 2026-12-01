@@ -1,10 +1,10 @@
-import { CUSTOM_ELEMENTS_SCHEMA, model } from '@angular/core';
+import { CUSTOM_ELEMENTS_SCHEMA } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 
 import { ListingComponent } from '.';
 import { MockAPIService, MockAPIServiceErrors } from '../_mocked';
-import { CheckGroup, ClioCheck, ClioInfo } from '../_models';
+import { ClioCheck, ClioInfo } from '../_models';
 import { APIService } from '../_services';
 
 describe('ListingComponent', () => {
@@ -83,7 +83,7 @@ describe('ListingComponent', () => {
     component = fixture.componentInstance;
 
     TestBed.runInInjectionContext(() => {
-      component.clioInfo = model(structuredClone(clioInfo));
+      fixture.componentRef.setInput('clioInfo', structuredClone(clioInfo));
     });
     fixture.detectChanges();
   };
@@ -105,186 +105,60 @@ describe('ListingComponent', () => {
       expect(component.getClioClass(19)).toEqual('clio-state-0');
     });
 
-    it('should toggle individual check row selections cleanly via independent state sets', () => {
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-      component.toggleCheckSelection(1);
-      expect(component.selectedCheckIds().has(1)).toBeFalsy();
-      component.toggleCheckSelection(1);
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-    });
-
     it('should handle clicks outside', () => {
-      component.clioInfo.set({
-        ...structuredClone(clioInfo),
-        datasetChecks: {
-          '1': {
-            list: [
-              {
-                id: 101,
-                date: '',
-                datasetId: '1',
-                datasetName: '1',
-                dataProvider: '',
-                provider: '',
-                percentLinksInOperation: 0
-              },
-              {
-                id: 102,
-                date: '',
-                datasetId: '1',
-                datasetName: '1',
-                dataProvider: '',
-                provider: '',
-                percentLinksInOperation: 0
-              }
-            ],
-            opened: true,
-            percentLinksInOperation: 0
-          }
-        }
-      });
-      component.selectedCheckIds.set(new Set([101, 102, 2]));
-      expect(component.listSelectionCount()).toBe(3);
-
+      component.openedGroupIds.set(new Set(['1', '2']));
       component.clickOutside();
-
-      expect(component.clioInfo().datasetChecks['1']?.opened).toBeFalsy();
-      expect(component.selectedCheckIds().has(101)).toBeFalsy();
-      expect(component.selectedCheckIds().has(102)).toBeFalsy();
-      expect(component.selectedCheckIds().has(1)).toBeTruthy();
-      expect(component.listSelectionCount()).toBe(2);
+      expect(component.openedGroupIds().size).toBe(0);
     });
 
     it('should cancel the graph mode', () => {
-      component.graphMode = true;
+      component.graphMode.set(true);
       component.cancelGraphMode();
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
     });
 
     it('should toggle the graph mode', () => {
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
       component.toggleGraphMode();
-      expect(component.graphMode).toBeTruthy();
+      expect(component.graphMode()).toBeTruthy();
       component.toggleGraphMode();
-      expect(component.graphMode).toBeFalsy();
+      expect(component.graphMode()).toBeFalsy();
     });
 
-    it('should toggle selection states back and forth to cover all checkAll branch paths', () => {
-      const datasetAList = component
-        .clioInfo()
-        .list.filter((r) => r.datasetId === '1');
+    it('should toggle group open status and handle fetch, cache, and empty paths', () => {
+      const group1 = component.clioInfo().datasetChecks['1'];
+      const group2 = component.clioInfo().datasetChecks['2'];
+      group1.list[0].datasetSize = 3;
 
-      expect(component.selectedDatasetIds().has('1')).toBe(true);
+      const getSpy = jest
+        .spyOn(api, 'getDatasetRuns')
+        .mockReturnValueOnce(
+          of([
+            { ...group1.list[0], id: 1001, datasetSize: undefined },
+            { ...group1.list[0], id: 1002, datasetSize: 5 }
+          ])
+        )
+        .mockReturnValueOnce(of([]));
 
-      component.checkAll('1', datasetAList);
-      expect(component.selectedDatasetIds().has('1')).toBe(false);
-      expect(component.selectedCheckIds().has(1)).toBe(false);
+      // 1. Open & fetch sub-runs (inherits missing datasetSize, keeps explicit ones)
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(true);
 
-      component.checkAll('1', datasetAList);
-      expect(component.selectedDatasetIds().has('1')).toBe(true);
-      expect(component.selectedCheckIds().has(1)).toBe(true);
-    });
+      const fetched1 = component.fetchedRunsByDatasetId()['1'];
+      expect(fetched1).toHaveLength(2);
+      expect(fetched1?.[0].datasetSize).toBe(3);
+      expect(fetched1?.[1].datasetSize).toBe(5);
 
-    it('should get the selected run count', () => {
-      const list = component.clioInfo().list;
+      // 2. Close & reopen already-loaded group (skips API call)
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(false);
+      component.toggleGroupOpenStatus('1', group1);
+      expect(component.openedGroupIds().has('1')).toBe(true);
+      expect(getSpy).toHaveBeenCalledTimes(1);
 
-      expect(component.getSelectedRunCount(list)).toEqual(2);
-
-      component.toggleCheckSelection(1);
-      expect(component.getSelectedRunCount(list)).toEqual(1);
-
-      component.toggleCheckSelection(2);
-      expect(component.getSelectedRunCount(list)).toEqual(0);
-    });
-
-    it('should update the list selection count', () => {
-      expect(component.listSelectionCount()).toEqual(2);
-
-      component.toggleCheckSelection(1);
-      expect(component.listSelectionCount()).toEqual(1);
-
-      component.toggleCheckSelection(2);
-      expect(component.listSelectionCount()).toEqual(0);
-    });
-
-    it('should uncheck sibling keys cleanly when shouldCheckAll evaluates to false', () => {
-      const mockDatasetId = 'DS-99';
-      const mockRuns = [{ id: 500 } as ClioCheck];
-
-      component.selectedDatasetIds.set(new Set([mockDatasetId]));
-      component.selectedCheckIds.set(new Set([500]));
-
-      component.checkAll(mockDatasetId, mockRuns);
-
-      expect(component.selectedDatasetIds().has(mockDatasetId)).toBe(false);
-      expect(component.selectedCheckIds().has(500)).toBe(false);
-    });
-
-    it('should toggle group', () => {
-      const mockApiRuns: ClioCheck[] = [
-        {
-          id: 1001,
-          date: '2026-10-08',
-          datasetId: '1',
-          datasetName: 'Run 1',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 0
-        },
-        {
-          id: 1002,
-          date: '2026-10-07',
-          datasetId: '1',
-          datasetName: 'Run 2',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 0
-        },
-        {
-          id: 1003,
-          date: '2026-10-06',
-          datasetId: '1',
-          datasetName: 'Run 3',
-          provider: 'N/A',
-          dataProvider: 'N/A',
-          percentLinksInOperation: 100
-        }
-      ];
-
-      jest.spyOn(api, 'getDatasetRuns').mockReturnValue(of(mockApiRuns));
-
-      const mockGroup: CheckGroup = {
-        list: [
-          {
-            id: 1,
-            date: '2026-10-08',
-            datasetId: '1',
-            datasetName: 'Dataset One',
-            datasetSize: 3,
-            provider: 'N/A',
-            dataProvider: 'N/A',
-            percentLinksInOperation: 80
-          }
-        ],
-        opened: false,
-        percentLinksInOperation: 80
-      };
-
-      component.toggleGroupOpenStatus('1', mockGroup);
-
-      expect(mockGroup.opened).toBe(true);
-      expect(api.getDatasetRuns).toHaveBeenCalledTimes(1);
-      expect(api.getDatasetRuns).toHaveBeenCalledWith(
-        '1',
-        'Dataset One',
-        'N/A',
-        'N/A'
-      );
-      expect(mockGroup.list).toHaveLength(3);
-      expect(mockGroup.list[0].datasetSize).toBe(3);
-      expect(component.selectedCheckIds().has(1)).toBe(false);
-      expect(component.selectedCheckIds().has(1001)).toBe(true);
-      expect(component.listSelectionCount()).toBe(4); // 3 sub-runs + dataset 2
+      // 3. Empty API result keeps original 1-item list
+      component.toggleGroupOpenStatus('2', group2);
+      expect(component.fetchedRunsByDatasetId()['2']).toHaveLength(1);
     });
   });
 
@@ -297,27 +171,9 @@ describe('ListingComponent', () => {
       const consoleSpy = jest
         .spyOn(console, 'error')
         .mockImplementation(() => undefined);
-
-      const mockGroup: CheckGroup = {
-        list: [
-          {
-            id: 1,
-            date: '2026-10-08',
-            datasetId: '1',
-            datasetName: 'Dataset One',
-            provider: 'N/A',
-            dataProvider: 'N/A',
-            percentLinksInOperation: 80
-          }
-        ],
-        opened: false,
-        percentLinksInOperation: 80
-      };
-
-      component.toggleGroupOpenStatus('1', mockGroup);
-
+      const group1 = component.clioInfo().datasetChecks['1'];
+      component.toggleGroupOpenStatus('1', group1);
       await new Promise((resolve) => setTimeout(resolve, 10));
-
       expect(consoleSpy).toHaveBeenCalledWith(
         'Failed to resolve sub-runs for dataset: 1',
         expect.any(Error)

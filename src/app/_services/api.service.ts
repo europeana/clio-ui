@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { inject, Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable, of } from 'rxjs';
 import { catchError, finalize, map } from 'rxjs/operators';
@@ -14,9 +14,9 @@ import { apiSettings } from '../../environments/apisettings';
 
 @Injectable({ providedIn: 'root' })
 export class APIService {
+  private readonly http = inject(HttpClient);
   readonly isDownloading = signal(false);
-
-  constructor(private readonly http: HttpClient) {}
+  readonly isLoading = signal(false);
 
   /** groupChecksByDatasetId
    *  maps array entries - keys by dataset id,
@@ -28,8 +28,7 @@ export class APIService {
     const res: { [key: string]: CheckGroup } = {};
 
     results.forEach((run: ClioCheck) => {
-      const id = run.datasetId;
-      res[id] = {
+      res[run.datasetId] = {
         list: [run],
         opened: false,
         percentLinksInOperation: run.percentLinksInOperation
@@ -42,25 +41,16 @@ export class APIService {
   getFilteredClioChecks(
     request: CheckDataRequest
   ): Observable<CheckDataResults> {
+    this.isLoading.set(true);
     const originFilters = request.filters || {};
+    const toArray = (val: unknown): string[] => (Array.isArray(val) ? val : []);
+
     const reshapedPayload = {
       filters: {
-        provider: Array.isArray(originFilters.provider)
-          ? originFilters.provider
-          : [],
-        dataProvider: Array.isArray(originFilters.dataProvider)
-          ? originFilters.dataProvider
-          : [],
-        datasetId: Array.isArray(originFilters.datasetId)
-          ? originFilters.datasetId
-          : [],
-        datasetName: Array.isArray(originFilters.datasetName)
-          ? originFilters.datasetName
-          : [],
-        excludedDatasetId: Array.isArray(originFilters.excludedDatasetId)
-          ? originFilters.excludedDatasetId
-          : [],
-
+        provider: toArray(originFilters.provider),
+        dataProvider: toArray(originFilters.dataProvider),
+        datasetId: toArray(originFilters.datasetId),
+        datasetName: toArray(originFilters.datasetName),
         dateFrom:
           typeof originFilters.dateFrom === 'string'
             ? originFilters.dateFrom
@@ -71,9 +61,6 @@ export class APIService {
             : '2026-12-31',
         percentLinksInOperationFrom: Number(
           originFilters.percentLinksInOperationFrom || 0
-        ),
-        percentLinksInOperationTo: Number(
-          originFilters.percentLinksInOperationTo || 100
         )
       },
       pagination: {
@@ -89,41 +76,37 @@ export class APIService {
       )
       .pipe(
         map((cdr: CheckDataResults) => {
-          // Fallback parsing handles untyped response payload roots safely
           const rawResponse = cdr as unknown as Record<string, unknown>;
           const rawDatasets = (rawResponse['datasets'] ||
             cdr.results ||
             []) as Array<Record<string, unknown>>;
 
-          const mappedResults: ClioCheck[] = rawDatasets.map((dataset) => {
-            return {
-              datasetId: String(dataset['datasetId'] || 'N/A'),
-              datasetName: String(dataset['datasetName'] || 'Unnamed Dataset'),
-              datasetSize: Number(dataset['datasetSize'] || 0),
-              datasetLastIndex: String(
-                dataset['datasetLastIndex'] || '2026-01-01'
-              ),
-              provider: String(dataset['provider'] || 'N/A'),
-              dataProvider: String(dataset['dataProvider'] || 'N/A'),
-              percentLinksInOperation: Number(
-                dataset['percentLinksInOperation'] || 0
-              ),
-              id:
-                Number(dataset['datasetId']) ||
-                Math.floor(Math.random() * 10000),
-              date: String(
-                dataset['datasetLastIndex'] || new Date().toISOString()
-              )
-            };
-          });
+          const mappedResults: ClioCheck[] = rawDatasets.map((dataset) => ({
+            datasetId: String(dataset['datasetId'] || 'N/A'),
+            datasetName: String(dataset['datasetName'] || 'Unnamed Dataset'),
+            datasetSize: Number(dataset['datasetSize'] || 0),
+            datasetLastIndex: String(
+              dataset['datasetLastIndex'] || '2026-01-01'
+            ),
+            provider: String(dataset['provider'] || 'N/A'),
+            dataProvider: String(dataset['dataProvider'] || 'N/A'),
+            percentLinksInOperation: Number(
+              dataset['percentLinksInOperation'] || 0
+            ),
+            id:
+              Number(dataset['datasetId']) || Math.floor(Math.random() * 10000),
+            date: String(
+              dataset['datasetLastIndex'] || new Date().toISOString()
+            )
+          }));
 
-          const realFilters = { ...cdr.filterOptions };
-          delete realFilters['limit'];
-          delete realFilters['offset'];
-          delete realFilters['percentLinksInOperationFrom'];
+          this.isLoading.set(false);
 
           return {
-            filterOptions: realFilters,
+            filterOptions: {
+              provider: cdr.filterOptions?.['provider'] ?? [],
+              dataProvider: cdr.filterOptions?.['dataProvider'] ?? []
+            },
             results: mappedResults,
             pagination: cdr.pagination
           };
@@ -131,7 +114,7 @@ export class APIService {
       );
   }
 
-  async download(data: string, downloadName: string): Promise<void> {
+  download(data: string, downloadName: string): void {
     const anchor = document.createElement('a');
     anchor.className = 'download-anchor';
     anchor.href = window.URL.createObjectURL(
@@ -151,13 +134,11 @@ export class APIService {
         responseType: 'text'
       })
       .pipe(
-        catchError(() => {
-          return of('CSV_DOWNLOAD');
-        }),
+        catchError(() => of('CSV_DOWNLOAD')),
         finalize(() => this.isDownloading.set(false))
       )
-      .subscribe((data: unknown) => {
-        this.download(data as string, 'clio_report');
+      .subscribe((data) => {
+        this.download(data, 'clio_report');
       });
   }
 
@@ -177,21 +158,17 @@ export class APIService {
         params: { datasetId }
       })
       .pipe(
-        map((rawRuns: DatasetRun[]) => {
-          const runList = Array.isArray(rawRuns) ? rawRuns : [];
-
-          return runList.map((run: DatasetRun) => {
-            return {
-              datasetId,
-              datasetName,
-              provider,
-              dataProvider,
-              id: Number(run.runId),
-              date: run.startingTime,
-              percentLinksInOperation: Number(run.percentLinksInOperation || 0)
-            };
-          });
-        })
+        map((rawRuns) =>
+          (Array.isArray(rawRuns) ? rawRuns : []).map((run) => ({
+            datasetId,
+            datasetName,
+            provider,
+            dataProvider,
+            id: Number(run.runId),
+            date: run.startingTime,
+            percentLinksInOperation: Number(run.percentLinksInOperation || 0)
+          }))
+        )
       );
   }
 }

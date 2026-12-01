@@ -2,17 +2,14 @@ import {
   DatePipe,
   KeyValuePipe,
   NgClass,
-  NgFor,
   NgStyle,
   NgTemplateOutlet
 } from '@angular/common';
 import {
   Component,
-  computed,
   effect,
   inject,
-  Input,
-  ModelSignal,
+  input,
   output,
   signal
 } from '@angular/core';
@@ -35,7 +32,6 @@ import { RenameFilterPipe } from '../_translate';
     DatePipe,
     KeyValuePipe,
     NgClass,
-    NgFor,
     NgStyle,
     NgTemplateOutlet,
     RenameFilterPipe
@@ -46,121 +42,39 @@ export class ListingComponent {
   public readonly DATE_DEFAULT_FMT = DATE_DEFAULT_FMT;
   private readonly apiService = inject(APIService);
 
-  graphMode = false;
-  fetchedDatasetIds = new Set<string>();
-
-  requestDownloadCheck = output<number>();
+  graphMode = signal(false);
   requestDownloadAll = output<void>();
   requestDownloadDataset = output<string>();
 
   readonly isDownloading = this.apiService.isDownloading;
-  readonly listSelectionCount = computed(() => this.selectedCheckIds().size);
+  readonly titleMarkup = input<Array<{ label: string; fn?: () => void }>>([]);
+  readonly clioInfo = input.required<ClioInfo>();
 
-  selectedCheckIds = signal<Set<number>>(new Set());
-  selectedDatasetIds = signal<Set<string>>(new Set());
-
-  @Input() clioInfo: ModelSignal<ClioInfo>;
+  openedGroupIds = signal<Set<string>>(new Set());
+  fetchedRunsByDatasetId = signal<Partial<Record<string, Array<ClioCheck>>>>(
+    {}
+  );
 
   constructor() {
-    /**
-     * Reacts directly to incoming data shifts.
-     * Automatically ensures all visible data items default to an active checked selection layout.
-     */
     effect(() => {
-      const info = this.clioInfo();
-      const list = info?.list || [];
-
-      this.fetchedDatasetIds.clear();
-
-      // Mass initialization executed via single-pass array insertions
-      const initialChecks = new Set<number>();
-      const initialDatasets = new Set<string>();
-
-      list.forEach((check: ClioCheck) => {
-        initialChecks.add(check.id!);
-        initialDatasets.add(String(check.datasetId));
-      });
-
-      this.selectedCheckIds.set(initialChecks);
-      this.selectedDatasetIds.set(initialDatasets);
+      this.clioInfo();
+      this.openedGroupIds.set(new Set());
+      this.fetchedRunsByDatasetId.set({});
     });
   }
 
   clickOutside(): void {
-    const datasetChecks = this.clioInfo().datasetChecks;
-    if (!datasetChecks) return;
-
-    const updatedChecks = new Set(this.selectedCheckIds());
-    let changed = false;
-
-    Object.entries(datasetChecks).forEach(([key, group]) => {
-      if (group.opened) {
-        this.collapseGroup(key, group, updatedChecks);
-        changed = true;
-      }
-    });
-
-    if (changed) {
-      this.selectedCheckIds.set(updatedChecks);
+    if (this.openedGroupIds().size > 0) {
+      this.openedGroupIds.set(new Set());
     }
   }
 
   cancelGraphMode(): void {
-    this.graphMode = false;
+    this.graphMode.set(false);
   }
 
   toggleGraphMode(): void {
-    this.graphMode = !this.graphMode;
-  }
-
-  /**
-   * Evaluates checked list sizes per distinct dataset cluster
-   * Optimized from O(N^2) down to linear O(N) using Set.has lookups
-   */
-  getSelectedRunCount(list: Array<ClioCheck> = []): number {
-    const activeChecks = this.selectedCheckIds();
-    let count = 0;
-    for (let i = 0; i < list.length; i++) {
-      if (activeChecks.has(list[i].id!)) {
-        count++;
-      }
-    }
-    return count;
-  }
-
-  /**
-   * Stateless Individual Run Selector Toggle Handler
-   */
-  toggleCheckSelection(runId: number): void {
-    const current = new Set(this.selectedCheckIds());
-    if (current.has(runId)) {
-      current.delete(runId);
-    } else {
-      current.add(runId);
-    }
-    this.selectedCheckIds.set(current);
-  }
-
-  /**
-   * Maps dataset header checkbox selection flips down to all underlying sibling rows
-   */
-  checkAll(datasetId: string, groupList: Array<ClioCheck>): void {
-    const dsStr = String(datasetId);
-    const datasets = new Set(this.selectedDatasetIds());
-    const checks = new Set(this.selectedCheckIds());
-
-    const shouldCheckAll = !datasets.has(dsStr);
-
-    if (shouldCheckAll) {
-      datasets.add(dsStr);
-      groupList.forEach((run) => checks.add(run.id!));
-    } else {
-      datasets.delete(dsStr);
-      groupList.forEach((run) => checks.delete(run.id!));
-    }
-
-    this.selectedDatasetIds.set(datasets);
-    this.selectedCheckIds.set(checks);
+    this.graphMode.update((v) => !v);
   }
 
   getClioClass(score: number): string {
@@ -169,30 +83,30 @@ export class ListingComponent {
   }
 
   toggleGroupOpenStatus(groupKey: string, groupValue: CheckGroup): void {
-    const updatedChecks = new Set(this.selectedCheckIds());
+    const currentlyOpen = this.openedGroupIds().has(groupKey);
 
-    if (groupValue.opened) {
-      this.collapseGroup(groupKey, groupValue, updatedChecks);
-      this.selectedCheckIds.set(updatedChecks);
+    if (currentlyOpen) {
+      this.openedGroupIds.update((prev) => {
+        const next = new Set(prev);
+        next.delete(groupKey);
+        return next;
+      });
       return;
     }
 
-    groupValue.opened = true;
-    const topLevelId = Number(groupKey);
+    this.openedGroupIds.update((prev) => new Set(prev).add(groupKey));
+
     const parentRow = groupValue.list[0];
+    const alreadyFetched = groupKey in this.fetchedRunsByDatasetId();
     const needsFetch =
-      groupValue.list.length === 1 && String(parentRow.id) === String(groupKey);
+      !alreadyFetched &&
+      groupValue.list.length === 1 &&
+      String(parentRow.id) === String(groupKey);
 
-    // Already fetched previously: swap top-level ID for cached sub-runs
     if (!needsFetch) {
-      if (updatedChecks.delete(topLevelId)) {
-        groupValue.list.forEach((run) => updatedChecks.add(run.id!));
-        this.selectedCheckIds.set(updatedChecks);
-      }
       return;
     }
 
-    // First time opening: fetch runs, then swap IDs
     this.apiService
       .getDatasetRuns(
         groupKey,
@@ -202,18 +116,19 @@ export class ListingComponent {
       )
       .subscribe({
         next: (realRuns: Array<ClioCheck>) => {
-          this.fetchedDatasetIds.add(groupKey);
-          if (realRuns?.length) {
-            realRuns.forEach(
-              (run) => (run.datasetSize ??= parentRow.datasetSize)
-            );
-            groupValue.list = realRuns;
-          }
+          const resolvedRuns = realRuns?.length
+            ? realRuns.map((run) => ({
+                ...run,
+                datasetSize: run.datasetSize ?? parentRow.datasetSize,
+                datasetLastIndex:
+                  run.datasetLastIndex ?? parentRow.datasetLastIndex
+              }))
+            : groupValue.list;
 
-          const latestChecks = new Set(this.selectedCheckIds());
-          latestChecks.delete(topLevelId);
-          groupValue.list.forEach((run) => latestChecks.add(run.id!));
-          this.selectedCheckIds.set(latestChecks);
+          this.fetchedRunsByDatasetId.update((prev) => ({
+            ...prev,
+            [groupKey]: resolvedRuns
+          }));
         },
         error: (err: unknown) => {
           console.error(
@@ -222,24 +137,5 @@ export class ListingComponent {
           );
         }
       });
-  }
-
-  private collapseGroup(
-    groupKey: string,
-    group: CheckGroup,
-    checksSet: Set<number>
-  ): void {
-    group.opened = false;
-    let hadAnySelected = false;
-
-    group.list.forEach((run) => {
-      if (checksSet.delete(run.id!)) {
-        hadAnySelected = true;
-      }
-    });
-
-    if (hadAnySelected) {
-      checksSet.add(Number(groupKey));
-    }
   }
 }

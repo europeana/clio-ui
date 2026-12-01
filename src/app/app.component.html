@@ -8,32 +8,35 @@
     <div class="right-col">
       <app-listing
         #listing
-        (requestDownloadCheck)="downloadCheck($event)"
         (requestDownloadDataset)="downloadDataset($event)"
         (requestDownloadAll)="downloadAll()"
-        [clioInfo]="filters.modelClioInfo"
+        [clioInfo]="filters.modelClioInfo()"
+        [titleMarkup]="filters.titleMarkup()"
       ></app-listing>
 
-      <div class="result-nav">
-        <a
+      <div
+        class="result-nav"
+        [ngClass]="{
+          wait: isLoading()
+        }"
+      >
+        <button
+          type="button"
           (click)="loadPrevPage()"
-          (keyUp.enter)="loadPrevPage()"
-          [attr.tabindex]="!canLoadPrevPageSignal() ? -1 : 0"
-          [attr.disabled]="!canLoadPrevPageSignal() ? 'disabled' : null"
+          [disabled]="isLoading() || !canLoadPrevPageSignal()"
         >
           &laquo;
-        </a>
+        </button>
         &nbsp;
         {{ paginationText() }}
         &nbsp;
-        <a
-          [attr.tabindex]="!canLoadNextPageSignal() ? -1 : 0"
-          [attr.disabled]="!canLoadNextPageSignal() ? 'disabled' : null"
+        <button
+          type="button"
           (click)="loadNextPage()"
-          (keyUp.enter)="loadNextPage()"
+          [disabled]="isLoading() || !canLoadNextPageSignal()"
         >
           &raquo;
-        </a>
+        </button>
       </div>
     </div>
   </div>

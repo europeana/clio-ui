@@ -3,14 +3,10 @@ import {
   importProvidersFrom,
   provideZonelessChangeDetection
 } from '@angular/core';
-import { BrowserModule, bootstrapApplication } from '@angular/platform-browser';
+import { bootstrapApplication } from '@angular/platform-browser';
+import { provideHttpClient } from '@angular/common/http';
+
 import { AppRoutingModule } from './app/app-routing.module';
-
-import {
-  provideHttpClient,
-  withInterceptorsFromDi
-} from '@angular/common/http';
-
 import { AppComponent } from './app/app.component';
 import { environment } from './environments/environment';
 
@@ -21,7 +17,7 @@ if (environment.production) {
 bootstrapApplication(AppComponent, {
   providers: [
     provideZonelessChangeDetection(),
-    importProvidersFrom(AppRoutingModule, BrowserModule),
-    provideHttpClient(withInterceptorsFromDi())
+    importProvidersFrom(AppRoutingModule),
+    provideHttpClient()
   ]
-}).catch((err) => console.log(err));
+}).catch((err) => console.error(err));
