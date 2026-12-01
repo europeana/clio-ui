@@ -143,10 +143,11 @@ describe('ListingComponent', () => {
       // 1. Open & fetch sub-runs (inherits missing datasetSize, keeps explicit ones)
       component.toggleGroupOpenStatus('1', group1);
       expect(component.openedGroupIds().has('1')).toBe(true);
+
       const fetched1 = component.fetchedRunsByDatasetId()['1'];
       expect(fetched1).toHaveLength(2);
-      expect(fetched1[0].datasetSize).toBe(3);
-      expect(fetched1[1].datasetSize).toBe(5);
+      expect(fetched1?.[0].datasetSize).toBe(3);
+      expect(fetched1?.[1].datasetSize).toBe(5);
 
       // 2. Close & reopen already-loaded group (skips API call)
       component.toggleGroupOpenStatus('1', group1);

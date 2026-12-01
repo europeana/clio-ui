@@ -51,7 +51,9 @@ export class ListingComponent {
   readonly clioInfo = input.required<ClioInfo>();
 
   openedGroupIds = signal<Set<string>>(new Set());
-  fetchedRunsByDatasetId = signal<Record<string, Array<ClioCheck>>>({});
+  fetchedRunsByDatasetId = signal<Partial<Record<string, Array<ClioCheck>>>>(
+    {}
+  );
 
   constructor() {
     effect(() => {

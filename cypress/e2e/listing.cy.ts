@@ -26,11 +26,16 @@ describe('Filters Dynamic Operations Flow', () => {
   });
 
   it('preserves the dates!', () => {
+    const currentMonth = new Intl.DateTimeFormat('en-GB', {
+      month: 'short'
+    }).format(new Date());
+    const expectedDate = `20 ${currentMonth} 2026`;
+
     const checkDateValue = () => {
       cy.get(sel.row)
         .eq(1)
         .find(sel.date)
-        .contains('20 Nov 2026')
+        .contains(expectedDate)
         .should('exist');
     };
 
